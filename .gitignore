@@ -1,0 +1,14 @@
+node_modules
+out/
+JSONResults/
+api_old/
+old/
+bundle.css
+bundle.js
+bundle.js.map
+mpv/
+public/build/
+installer/_stage/
+installer/payload.7z
+installer/7za-x64.exe
+*.log

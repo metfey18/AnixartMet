@@ -1,0 +1,598 @@
+<script>
+    import TitleBar from "./components/gui/TitleBar.svelte";
+    import LeftMenu from "./components/gui/LeftMenu.svelte";
+    import HomePage from "./pages/Home.svelte";
+    import anixartBridgeConfig from "../anixartBridge";
+    import MetaInfo from "./components/gui/MetaInfo.svelte";
+    import Utils from "./utils";
+    import { localStorageWritable } from "@babichjacob/svelte-localstorage";
+    import BaseModal from "./components/modal/BaseModal.svelte";
+    import FirstRunModal from "./components/modal/FirstRunModal.svelte";
+    import { notificationCount } from "./components/stores/notificationCount";
+    import { fade } from "svelte/transition";
+    import { onDestroy } from "svelte";
+    import {
+        initWatchTogether,
+        onWatchTogetherMedia,
+        getWatchTogetherState,
+        setWatchTogetherMediaStatus,
+    } from "./components/stores/watchTogetherStore.js";
+    import {
+        backgroundStore,
+        initCustomBackground,
+    } from "./components/stores/backgroundStore.js";
+    import { initMobilePositionsSync } from "./playbackPositions.js";
+    import { resolveRoomMedia } from "./watchTogetherMedia.js";
+
+    window.utils = Utils;
+    const { apiHosts, defaultApiHost, createEndpoints } = anixartBridgeConfig;
+
+    let guiSettings, endpointUrl;
+
+    const guiSettingsRaw = localStorageWritable(
+        "guiSettings",
+        utils.guiDefaultSettings,
+    );
+
+    const endpointUrlRaw = localStorageWritable(
+        "endpointUrl",
+        defaultApiHost,
+    );
+
+    guiSettingsRaw.subscribe((value) => {
+        guiSettings = value;
+    });
+
+    endpointUrlRaw.subscribe((value) => {
+        endpointUrl = value;
+    });
+
+    document.body.classList = [`${guiSettings.theme}-theme`];
+
+    let isFullscreen = false;
+
+    let firstRun;
+
+    const firstRunRaw = localStorageWritable("first_run", true);
+    firstRunRaw.subscribe((value) => (firstRun = value));
+
+    discordRPC.setActivity({
+        name: "AnixartMet",
+        type: 3,
+        statusDisplayType: 2,
+        details: "AnixartMet",
+        state: "Ожидание...",
+        largeImageKey: "anidesk-transparent",
+        largeImageText: "AnixartMet",
+        instance: true,
+    });
+
+    window.waitForElm = (selector) => {
+        return new Promise((resolve) => {
+            if (document.querySelector(selector)) {
+                return resolve(document.querySelector(selector));
+            }
+
+            const observer = new MutationObserver((mutations) => {
+                if (document.querySelector(selector)) {
+                    observer.disconnect();
+                    resolve(document.querySelector(selector));
+                }
+            });
+
+            observer.observe(document.body, {
+                childList: true,
+                subtree: true,
+            });
+        });
+    };
+
+    /**
+     * Глобальные переменные
+     */
+    window.baseSettings = settings.getAll().then((res) => (baseSettings = res));
+    window.versions = prc
+        .getVersions()
+        .then((versions) => (window.versions = versions));
+    const apiHost = apiHosts.includes(endpointUrl) ? endpointUrl : defaultApiHost;
+    const bridge = window.anixartBridge;
+    let requestId = 0;
+
+    // Fast in-memory TTL cache + in-flight deduplication for read-only Anixart endpoints
+    const API_CACHE_TTL_MS = 45000;
+    const API_CACHE_MAX = 140;
+    const apiCache = new Map(); // key -> { expiresAt, value }
+    const apiInflight = new Map(); // key -> Promise
+
+    const READ_ONLY_ENDPOINTS = new Set([
+        "channel.blog",
+        "collection.all", "collection.get", "collection.releases",
+        "collectionFavorite.get",
+        "discover.commentsWeek", "discover.discussing", "discover.interesting", "discover.recommendations", "discover.watching",
+        "episode.episodes", "episode.sources", "episode.types",
+        "favorite.all",
+        "filter.get",
+        "history.get",
+        "notification.all", "notification.count",
+        "profile.get",
+        "profileFriends.get", "profileFriends.requestsLast",
+        "profileList.get", "profileList.getByProfile",
+        "profilePreference.my", "profilePreference.social", "profilePreference.changeLoginInfo",
+        "profileReleaseVote.allReleaseVoted",
+        "related.get",
+        "release.get",
+        "releaseComment.all", "releaseComment.replies",
+        "search.releases", "search.collections", "search.profiles",
+    ]);
+
+    const INVALIDATION_MAP = {
+        "auth.signIn": ["*"],
+        "favorite.add": ["favorite.", "release.", "profile."],
+        "favorite.delete": ["favorite.", "release.", "profile."],
+        "profileList.add": ["profileList.", "release.", "profile.", "filter."],
+        "episode.watch": ["episode.", "history.", "release.", "profile."],
+        "history.add": ["history.", "release.", "profile."],
+        "collectionFavorite.add": ["collectionFavorite.", "collection."],
+        "collectionFavorite.delete": ["collectionFavorite.", "collection."],
+        "notification.deleteAll": ["notification."],
+        "profileFriends.send": ["profileFriends.", "profile."],
+        "profileFriends.remove": ["profileFriends.", "profile."],
+        "profileFriends.hide": ["profileFriends.", "profile."],
+        "release.addVote": ["release.", "profileReleaseVote.", "profile."],
+        "release.deleteVote": ["release.", "profileReleaseVote.", "profile."],
+        "releaseComment.vote": ["releaseComment."],
+    };
+
+    function invalidateApiCache(actionKey) {
+        const prefixes = INVALIDATION_MAP[actionKey] || (actionKey.startsWith("profilePreference.") ? ["profilePreference.", "profile."] : null);
+        if (!prefixes) return;
+        if (prefixes.includes("*")) {
+            apiCache.clear();
+            return;
+        }
+        for (const key of apiCache.keys()) {
+            const endpointPart = key.split("|")[2] || "";
+            if (prefixes.some((p) => endpointPart.startsWith(p))) {
+                apiCache.delete(key);
+            }
+        }
+    }
+
+    async function rawBridgeCall(token, group, method, args) {
+        if (!bridge.logRequests) return bridge.request(apiHost, token, group, method, args);
+
+        const label = `[Anixart #${++requestId}] ${group}.${method}`;
+        const startedAt = performance.now();
+        console.info(`${label} → ${apiHost}`);
+        try {
+            const result = await bridge.request(apiHost, token, group, method, args);
+            const elapsed = Math.round(performance.now() - startedAt);
+            const code = Number.isInteger(result?.code) ? result.code : "unknown";
+            if (code === 0) console.info(`${label} ← code ${code}, ${elapsed} ms`);
+            else console.warn(`${label} ← code ${code}, ${elapsed} ms`);
+            return result;
+        } catch (error) {
+            const elapsed = Math.round(performance.now() - startedAt);
+            const status = error?.message?.match(/\bHTTP (\d{3})\b/)?.[1];
+            console.warn(`${label} ← ${status ? `HTTP ${status}` : "request failed"}, ${elapsed} ms`);
+            throw error;
+        }
+    }
+
+    window.anixApi = createEndpoints(async (group, method, args) => {
+        const token = window.anixSession?.token;
+        const actionKey = `${group}.${method}`;
+
+        if (!READ_ONLY_ENDPOINTS.has(actionKey)) {
+            const res = await rawBridgeCall(token, group, method, args);
+            invalidateApiCache(actionKey);
+            return res;
+        }
+
+        const cacheKey = `${apiHost}|${token || ""}|${actionKey}|${JSON.stringify(args)}`;
+        const now = Date.now();
+        const cached = apiCache.get(cacheKey);
+        if (cached && cached.expiresAt > now) {
+            return typeof structuredClone === "function" ? structuredClone(cached.value) : cached.value;
+        }
+        if (cached) apiCache.delete(cacheKey);
+
+        if (apiInflight.has(cacheKey)) {
+            const shared = await apiInflight.get(cacheKey);
+            return typeof structuredClone === "function" ? structuredClone(shared) : shared;
+        }
+
+        const reqPromise = rawBridgeCall(token, group, method, args)
+            .then((result) => {
+                if (result && result.code === 0) {
+                    if (apiCache.size >= API_CACHE_MAX) {
+                        apiCache.delete(apiCache.keys().next().value);
+                    }
+                    apiCache.set(cacheKey, {
+                        expiresAt: Date.now() + API_CACHE_TTL_MS,
+                        value: result,
+                    });
+                }
+                return result;
+            })
+            .finally(() => {
+                apiInflight.delete(cacheKey);
+            });
+
+        apiInflight.set(cacheKey, reqPromise);
+        const finalRes = await reqPromise;
+        return typeof structuredClone === "function" ? structuredClone(finalRes) : finalRes;
+    });
+    const userToken = localStorageWritable("user_token", null);
+    userToken.subscribe((value) => {
+        const session = typeof value === "string" ? JSON.parse(value) : value;
+        window.anixSession = session?.token ? session : null;
+    });
+    window.setAnixSession = (session) => {
+        apiCache.clear();
+        return userToken.set(session ? JSON.stringify(session) : null);
+    };
+    window.profileSettings = null;
+    window.profileSettingsReady = null;
+    window.avaliableGPU = utils
+        .checkGPUSupport()
+        .then((res) => (avaliableGPU = res));
+
+    if (anixSession) {
+        const preferences = anixApi.profilePreference;
+        window.profileSettingsReady = Promise.all([
+            preferences.my(),
+            preferences.social(),
+            preferences.changeLoginInfo(),
+        ]).then(([main, socials, login]) => {
+            if ([main, socials, login].every((result) => result.code === 0)) {
+                window.profileSettings = { main, socials, login };
+            }
+            return window.profileSettings;
+        }).catch(() => null);
+        refreshNotificationCount();
+    }
+
+    let views;
+
+    let viewInfo = {
+        viewportComponent: HomePage,
+        args: {typeReleases: 0},
+    };
+
+    let viewInfoOld = {
+        viewportComponent: null,
+        args: null,
+    };
+
+    let scrollEvent = null;
+
+    window.setViewportScrollEvent = (callback) => {
+        scrollEvent = callback;
+    };
+
+    let wtMediaAbort = null;
+    initWatchTogether();
+    initCustomBackground();
+    initMobilePositionsSync();
+    $: customBg = $backgroundStore;
+    $: bgOverlayColor = customBg.brightness < 0
+        ? `rgba(0, 0, 0, ${Math.min(0.92, Math.abs(customBg.brightness) / 100)})`
+        : `rgba(255, 255, 255, ${Math.min(0.9, customBg.brightness / 100)})`;
+
+    // Detect effective background brightness (image luminance + user darken/lighten slider)
+    let detectedLuminance = 0.25;
+    let lastLuminanceUrl = "";
+    $: if (customBg.url && customBg.url !== lastLuminanceUrl) {
+        lastLuminanceUrl = customBg.url;
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+            try {
+                const c = document.createElement("canvas");
+                c.width = 16;
+                c.height = 16;
+                const ctx = c.getContext("2d");
+                ctx.drawImage(img, 0, 0, 16, 16);
+                const data = ctx.getImageData(0, 0, 16, 16).data;
+                let sum = 0;
+                for (let i = 0; i < data.length; i += 4) {
+                    sum += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+                }
+                detectedLuminance = sum / (data.length / 4);
+            } catch {
+                detectedLuminance = 0.35;
+            }
+        };
+        img.src = customBg.url;
+    } else if (!customBg.url) {
+        lastLuminanceUrl = "";
+    }
+
+    $: effectiveLuminance = (() => {
+        if (!customBg.url) return null;
+        const overlayAlpha = Math.min(0.92, Math.abs(customBg.brightness) / 100);
+        const overlayLum = customBg.brightness < 0 ? 0 : 1;
+        return detectedLuminance * (1 - overlayAlpha) + overlayLum * overlayAlpha;
+    })();
+    $: isBgDark = effectiveLuminance !== null && effectiveLuminance < 0.55;
+    $: isBgLight = effectiveLuminance !== null && effectiveLuminance >= 0.55;
+
+    function handleGlobalHotkeys(e) {
+        if ((e.ctrlKey || e.metaKey) && e.code === "KeyK") {
+            e.preventDefault();
+            window.updateViewportComponent?.(5, { query: "", focusInput: true });
+        }
+    }
+    window.addEventListener("keydown", handleGlobalHotkeys);
+    const unsubscribeWtMedia = onWatchTogetherMedia(async (payload) => {
+        const wtState = getWatchTogetherState();
+        if (!wtState.active || !payload?.media) return;
+        // Ignore our own broadcasts.
+        if (payload.actorId === wtState.selfId) return;
+        // If Player is currently active, Player.svelte handles switching seamlessly.
+        if (views && viewInfo.viewportComponent === views[11]) return;
+
+        wtMediaAbort?.abort();
+        const controller = new AbortController();
+        wtMediaAbort = controller;
+        setWatchTogetherMediaStatus({ resolving: true, error: null });
+        try {
+            const resolved = await resolveRoomMedia(payload.media, controller.signal);
+            if (controller.signal.aborted) return;
+            setWatchTogetherMediaStatus({ resolving: false, error: null });
+            window.updateViewportComponent(11, {
+                src: resolved.playback.src,
+                currentQuality: resolved.playback.quality,
+                avaliableQuality: resolved.playback.qualities,
+                release: resolved.release,
+                episodes: resolved.episodes,
+                currentEpisode: resolved.episode,
+                episodeSource: resolved.source,
+                wtRemote: true,
+                wtPlayback: payload.playback ?? wtState.playback,
+            });
+        } catch (err) {
+            if (controller.signal.aborted) return;
+            setWatchTogetherMediaStatus({
+                resolving: false,
+                error: err?.message || "Не удалось открыть серию",
+            });
+        }
+    });
+
+    const unsubscribeFullscreen = elecWindow.onFullscreenChange((state) => {
+        isFullscreen = state;
+    });
+    elecWindow.isFullscreen().then((state) => {
+        isFullscreen = state;
+    }).catch(() => {});
+    const notifInterval = setInterval(refreshNotificationCount, 1800000);
+    onDestroy(() => {
+        clearInterval(notifInterval);
+        unsubscribeFullscreen?.();
+        unsubscribeWtMedia?.();
+        wtMediaAbort?.abort();
+        window.removeEventListener("keydown", handleGlobalHotkeys);
+    });
+
+    function refreshNotificationCount() {
+        if (!anixSession) return;
+        anixApi.notification
+            .count()
+            .then((x) => {
+                if (x.code === 0) notificationCount.set(x.count);
+            })
+            .catch(console.error);
+    }
+    $: isPlayerActive = Boolean(views && viewInfo.viewportComponent === views[11]);
+</script>
+
+<main
+    class:custom-bg-dark={isBgDark}
+    class:custom-bg-light={isBgLight}
+    style="--panel-opacity: {customBg.url ? customBg.panelOpacity / 100 : 1}"
+>
+    {#if !isFullscreen}
+        <TitleBar />
+    {/if}
+    <div
+        class="main-content"
+        class:fullscreen={isFullscreen}
+        class:has-custom-bg={Boolean(customBg.url)}
+    >
+        {#if customBg.url && !isPlayerActive}
+            <div
+                class="custom-bg-image"
+                style="background-image: url('{customBg.url}'); background-size: {customBg.fit}; filter: {customBg.blur > 0 ? `blur(${customBg.blur}px)` : 'none'};"
+            ></div>
+            <div
+                class="custom-bg-overlay"
+                style="background: {bgOverlayColor};"
+            ></div>
+        {/if}
+        <LeftMenu
+            bind:viewportComponent={viewInfo.viewportComponent}
+            bind:views
+            bind:argsComponent={viewInfo.args}
+            bind:viewInfoOld
+        />
+        {#key viewInfo}
+            <MetaInfo />
+            <div
+                id="viewport"
+                class="unselectable"
+                tabindex="-1"
+                on:scroll={scrollEvent}
+                in:fade={{ duration: 200 }}
+            >
+                <svelte:component
+                    this={viewInfo.viewportComponent}
+                    args={viewInfo.args}
+                ></svelte:component>
+                {#if firstRun}
+                    <BaseModal
+                        modalComponent={FirstRunModal}
+                        canCloseOnBackground={false}
+                        showed={firstRun}
+                        modalSize={{ width: "700px", height: "500px" }}
+                        on:closeModal={() => (firstRun = false)}
+                    />
+                {/if}
+            </div>
+        {/key}
+    </div>
+</main>
+
+<style>
+    .main-content {
+        display: flex;
+        flex-direction: row;
+        height: calc(100vh - 22px);
+        width: 100vw;
+        margin-top: 22px;
+        position: relative;
+        background-color: var(--background-color);
+        overflow: hidden;
+    }
+
+    .has-custom-bg {
+        background-color: #0b0b0b;
+    }
+
+    .custom-bg-image {
+        position: absolute;
+        inset: -24px;
+        background-position: center;
+        background-repeat: no-repeat;
+        z-index: 0;
+        pointer-events: none;
+        transform: translateZ(0);
+        will-change: transform;
+        contain: strict;
+    }
+
+    .custom-bg-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        contain: strict;
+    }
+
+    .has-custom-bg :global(.left-menu) {
+        background-color: transparent !important;
+        position: relative;
+    }
+
+    /* Put translucent bg on ::before so .left-menu does NOT trap position:fixed modals (WatchTogether / Notifications) */
+    .has-custom-bg :global(.left-menu::before) {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-color: color-mix(in srgb, var(--alt-background-color) calc(var(--panel-opacity, 1) * 100%), transparent);
+        z-index: -1;
+        pointer-events: none;
+    }
+
+    .has-custom-bg :global(.releases-type),
+    .has-custom-bg :global(.search-top) {
+        background-color: color-mix(in srgb, var(--background-color) calc(max(var(--panel-opacity, 1), 0.78) * 100%), transparent) !important;
+    }
+
+    /* Adaptive dark UI surfaces when custom background is dark */
+    main.custom-bg-dark {
+        --background-color: #101013;
+        --alt-background-color: #16161b;
+        --alt-gray-background-color: #2b2a32;
+        --select-button-color: #23222a;
+        --select-button-left-color: rgba(10, 10, 14, 0.78);
+        --click-on-button-player-color: #0d0d11;
+        --settings-dropdown-selected-color: #2d2b34;
+        --main-text-color: #ece9e4;
+        --secondary-text-color: #b9b3aa;
+        --third-text-color: #9b948b;
+        color: var(--main-text-color);
+    }
+
+    main.custom-bg-dark :global(.anime-card),
+    main.custom-bg-dark :global(.anime-row),
+    main.custom-bg-dark :global(.release-card),
+    main.custom-bg-dark :global(.collection-row),
+    main.custom-bg-dark :global(.bg-settings-card),
+    main.custom-bg-dark :global(.mobile-sync-card),
+    main.custom-bg-dark :global(.search-box),
+    main.custom-bg-dark :global(.search-rnd-btn),
+    main.custom-bg-dark :global(.random-home-btn),
+    main.custom-bg-dark :global(.s-pill:not(.s-pill-active)),
+    main.custom-bg-dark :global(.load-more-btn) {
+        background-color: color-mix(in srgb, #121216 calc(var(--panel-opacity, 0.82) * 100%), transparent) !important;
+        border-color: rgba(255, 255, 255, 0.1) !important;
+        color: var(--main-text-color) !important;
+    }
+
+    main.custom-bg-dark :global(.s-sub:not(.s-sub-active)) {
+        color: var(--secondary-text-color);
+    }
+
+    /* Adaptive light UI surfaces when custom background is bright */
+    main.custom-bg-light {
+        --background-color: #f6f6f8;
+        --alt-background-color: #ececf0;
+        --alt-gray-background-color: #d4d4dc;
+        --select-button-color: #dcdce4;
+        --select-button-left-color: rgba(255, 255, 255, 0.72);
+        --settings-dropdown-selected-color: #d0d0da;
+        --main-text-color: #18181c;
+        --secondary-text-color: #3f3f48;
+        --third-text-color: #5c5c68;
+        color: var(--main-text-color);
+    }
+
+    main.custom-bg-light :global(.search-box),
+    main.custom-bg-light :global(.search-rnd-btn),
+    main.custom-bg-light :global(.random-home-btn),
+    main.custom-bg-light :global(.s-pill:not(.s-pill-active)),
+    main.custom-bg-light :global(.load-more-btn) {
+        background-color: color-mix(in srgb, #f4f4f7 calc(var(--panel-opacity, 0.82) * 100%), transparent) !important;
+        border-color: rgba(0, 0, 0, 0.14) !important;
+        color: var(--main-text-color) !important;
+    }
+
+    .fullscreen {
+        margin-top: 0px;
+        height: 100vh;
+    }
+
+    #viewport {
+        overflow-y: auto;
+        overflow-x: hidden;
+        width: 100vw;
+        z-index: 0;
+        position: relative;
+    }
+
+    :global(::-webkit-scrollbar) {
+        width: 10px;
+        height: 17px;
+    }
+
+    /* Track */
+    :global(::-webkit-scrollbar-track) {
+        background-color: var(--alt-background-color);
+        border-radius: 10px;
+        opacity: 0.01;
+    }
+
+    /* Handle */
+    :global(::-webkit-scrollbar-thumb) {
+        background: #828282;
+        border-radius: 10px;
+        box-shadow: inset 0 0 6px var(--scroll-bar-handle-bg-color);
+        -webkit-box-shadow: inset 0 0 6px var(--scroll-bar-handle-bg-color);
+    }
+
+    :global(::-webkit-scrollbar-thumb:window-inactive) {
+        background: var(--scroll-bar-track-bg-color);
+    }
+</style>

@@ -1,0 +1,82 @@
+{
+  "name": "anidesk",
+  "version": "0.0.1-beta.8",
+  "description": "Unofficial desktop client of Anixart",
+  "main": "./src/main.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "startOnlyElectron": "electron-forge start",
+    "start": "sirv public --no-clear",
+    "dev": "rollup -c -w --bundleConfigAsCjs",
+    "electron": "wait-on http://localhost:8080 && electron .",
+    "electron-dev": "concurrently \"npm run dev\" \"npm run electron\"",
+    "package": "electron-forge package",
+    "make": "electron-forge make",
+    "build": "rollup -c --bundleConfigAsCjs",
+    "buildAndMake": "npm run build && npm run make"
+  },
+  "keywords": [
+    "anixart"
+  ],
+  "author": "DesConnet, axiomsound",
+  "license": "ISC",
+  "devDependencies": {
+    "@babichjacob/svelte-localstorage": "^2.0.0",
+    "@electron-forge/cli": "^8.0.1",
+    "@electron-forge/maker-deb": "^8.0.1",
+    "@electron-forge/maker-rpm": "^8.0.1",
+    "@electron-forge/maker-squirrel": "^8.0.1",
+    "@electron-forge/maker-zip": "^8.0.1",
+    "@electron-forge/plugin-auto-unpack-natives": "^8.0.1",
+    "@electron-forge/plugin-fuses": "^8.0.1",
+    "@electron/fuses": "^2.1.3",
+    "@rollup/plugin-commonjs": "^28.0.9",
+    "@rollup/plugin-node-resolve": "^16.0.3",
+    "@rollup/plugin-terser": "^1.1.0",
+    "concurrently": "^10.1.0",
+    "electron": "^45.6.1",
+    "lottie-svelte": "^1.3.7",
+    "rollup": "^4.52.5",
+    "rollup-plugin-css-only": "^4.5.5",
+    "rollup-plugin-livereload": "^2.0.5",
+    "rollup-plugin-svelte": "^7.2.3",
+    "sirv-cli": "^3.0.1",
+    "svelte": "^5.60.2",
+    "svgo": "^4.1.0",
+    "wait-on": "^9.5.1"
+  },
+  "dependencies": {
+    "@xhayper/discord-rpc": "^1.5.1",
+    "anime4k-webgpu": "^1.0.0",
+    "anixartjs": "1.5.0",
+    "electron-serve": "^3.0.0",
+    "electron-squirrel-startup": "^1.0.1",
+    "ws": "^8.23.4"
+  },
+  "overrides": {
+    "form-data": "^4.0.7",
+    "@discordjs/rest": {
+      "undici": "^6.29.2"
+    },
+    "livereload": {
+      "ws": "^7.5.14"
+    },
+    "@electron-forge/maker-squirrel": {
+      "electron-winstaller": "5.4.4"
+    }
+  },
+  "pnpm": {
+    "overrides": {
+      "form-data": "^4.0.7",
+      "@discordjs/rest>undici": "^6.29.2",
+      "livereload>ws": "^7.5.14",
+      "@electron-forge/maker-squirrel>electron-winstaller": "5.4.4"
+    },
+    "onlyBuiltDependencies": [
+      "electron-winstaller@5.4.4"
+    ]
+  },
+  "allowScripts": {
+    "electron-winstaller@5.4.4": true
+  }
+}

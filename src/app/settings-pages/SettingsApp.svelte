@@ -1,0 +1,395 @@
+<script>
+    import Separator from "../components/elements/Separator.svelte";
+    import CheckboxElement from "../components/settings/CheckboxElement.svelte";
+    import TitleElement from "../components/settings/TitleElement.svelte";
+    import DropdownElement from "../components/settings/DropdownElement.svelte";
+    import { localStorageWritable } from "@babichjacob/svelte-localstorage";
+    import InfoElement from "../components/settings/InfoElement.svelte";
+    import {
+        backgroundStore,
+        updateBackgroundSettings,
+        pickCustomBackgroundFile,
+        clearCustomBackground,
+    } from "../components/stores/backgroundStore.js";
+
+    let bgUrlInput = "";
+    let bgError = "";
+    $: customBg = $backgroundStore;
+
+    async function handlePickBg() {
+        bgError = "";
+        try {
+            await pickCustomBackgroundFile();
+        } catch (err) {
+            bgError = err?.message || "Не удалось выбрать изображение";
+        }
+    }
+
+    function applyBgUrl() {
+        bgError = "";
+        const val = bgUrlInput.trim();
+        if (!val) return;
+        try {
+            const parsed = new URL(val);
+            if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+                throw new Error("Нужна ссылка http:// или https://");
+            }
+            updateBackgroundSettings({ url: parsed.href, isLocal: false, fileName: "" });
+            bgUrlInput = "";
+        } catch {
+            bgError = "Введите корректную ссылку http:// или https:// на картинку";
+        }
+    }
+
+    let guiSettings, endpointUrl;
+
+    let restartRequired = baseSettings.restartRequired;
+    let rpcEnabled = Boolean(baseSettings.EnableRPC);
+    let discordRpcIdInput = baseSettings.DiscordRpcClientId || "";
+    let discordRpcIdError = "";
+
+    const guiSettingsRaw = localStorageWritable(
+        "guiSettings",
+        utils.guiDefaultSettings,
+    );
+
+    const endpointUrlRaw = localStorageWritable("endpointUrl", "api-s.anixsekai.com");   
+
+    guiSettingsRaw.subscribe((value) => {
+        guiSettings = value;
+    });
+    
+    endpointUrlRaw.subscribe((value) => {
+        endpointUrl = value;
+    });
+
+    function updateGuiKey(key, value) {
+        guiSettings[key] = value;
+
+        guiSettingsRaw.set(guiSettings);
+    }
+
+    async function saveDiscordRpcId() {
+        const val = discordRpcIdInput.trim();
+        if (val && !/^\d{15,22}$/.test(val)) {
+            discordRpcIdError = "App ID должен состоять из 15–22 цифр (или оставьте пустым).";
+            return;
+        }
+        discordRpcIdError = "";
+        try {
+            await settings.set("DiscordRpcClientId", val);
+            baseSettings.DiscordRpcClientId = val;
+            restartRequired = true;
+            baseSettings.restartRequired = true;
+        } catch {
+            discordRpcIdError = "Не удалось сохранить App ID.";
+        }
+    }
+
+    function updateMainKey(key, value) {
+        restartRequired = true;
+        baseSettings.restartRequired = true;
+        baseSettings[key] = value;
+
+        settings.set(key, value);
+    }
+</script>
+
+<div class="flex-column app-settings">
+    {#if restartRequired}
+        <InfoElement
+            title="Требуется перезагрузка"
+            description="Изменения вступят в силу после перезагрузки."
+            type="warning"
+        />
+    {/if}
+
+    <TitleElement title="Основное" />
+
+    <CheckboxElement
+        title="Включить Discord RPC"
+        description="Отображает текущий статус просмотра в вашем профиле Discord (AnixartMet)."
+        value={rpcEnabled}
+        onChangeCallback={(e) => {
+            rpcEnabled = e;
+            updateMainKey("EnableRPC", e);
+        }}
+    />
+
+    {#if rpcEnabled}
+        <div class="rpc-id-card flex-column">
+            <span class="bg-desc">
+                Необязательно: свой <b>Discord Application ID</b> (если хотите, чтобы в старом интерфейсе и мобильном Discord тоже отображалось название <b>AnixartMet</b> вместо имени исходного приложения). Создаётся за 30 секунд в Discord Developer Portal.
+            </span>
+            <div class="bg-actions flex-row">
+                <input
+                    type="text"
+                    class="bg-url-input"
+                    placeholder="Оставьте пустым или вставьте App ID (только цифры)"
+                    bind:value={discordRpcIdInput}
+                    onkeydown={(e) => { if (e.key === "Enter") saveDiscordRpcId(); }}
+                />
+                <button type="button" class="bg-btn" onclick={saveDiscordRpcId}>
+                    Сохранить
+                </button>
+            </div>
+            {#if discordRpcIdError}
+                <div class="bg-error">{discordRpcIdError}</div>
+            {/if}
+        </div>
+    {/if}
+
+    <DropdownElement
+        title="Эндпоинт API"
+        values={utils.endpointValues}
+        value={endpointUrl}
+        placeholder="Выберите эндпоинт"
+        onChangeCallback={(e, v) => {
+            endpointUrlRaw.set(v);
+            restartRequired = true;
+            baseSettings.restartRequired = true;
+        }}
+    />
+
+    <Separator width="75%" />
+
+    <TitleElement title="Внешний вид" />
+
+    <DropdownElement
+        title="Тема"
+        values={utils.themeValues}
+        value={guiSettings.theme}
+        placeholder="Выберите тему"
+        onChangeCallback={(e, v) => {
+            updateGuiKey("theme", v);
+            document.body.classList = [`${v}-theme`];
+        }}
+    />
+
+    <div class="bg-settings-card flex-column">
+        <span class="bg-title">Фон приложения</span>
+        <span class="bg-desc">
+            Выберите любую картинку с ПК или вставьте ссылку. Затемнение/осветление и размытие применяются сразу.
+        </span>
+
+        {#if bgError}
+            <div class="bg-error">{bgError}</div>
+        {/if}
+
+        <div class="bg-actions flex-row">
+            <button type="button" class="bg-btn bg-btn-primary" onclick={handlePickBg}>
+                Выбрать файл
+            </button>
+            <input
+                type="text"
+                class="bg-url-input"
+                placeholder="Или вставьте ссылку https://..."
+                bind:value={bgUrlInput}
+                onkeydown={(e) => { if (e.key === "Enter") applyBgUrl(); }}
+            />
+            <button type="button" class="bg-btn" onclick={applyBgUrl}>
+                Применить
+            </button>
+            {#if customBg.url}
+                <button type="button" class="bg-btn bg-btn-danger" onclick={clearCustomBackground}>
+                    Сбросить
+                </button>
+            {/if}
+        </div>
+
+        {#if customBg.url}
+            <div class="bg-preview" style="background-image: url('{customBg.url}'); background-size: {customBg.fit};">
+                <div
+                    class="bg-preview-overlay"
+                    style="background: {customBg.brightness < 0
+                        ? `rgba(0,0,0,${Math.min(0.92, Math.abs(customBg.brightness) / 100)})`
+                        : `rgba(255,255,255,${Math.min(0.9, customBg.brightness / 100)})`}; backdrop-filter: blur({customBg.blur}px);"
+                >
+                    <span>{customBg.fileName || "Пользовательский фон"}</span>
+                </div>
+            </div>
+        {/if}
+
+        <label class="bg-slider-row flex-column">
+            <span class="bg-slider-label">
+                Затемнение / Осветление: <b>{customBg.brightness > 0 ? `+${customBg.brightness}% (светлее)` : customBg.brightness < 0 ? `${customBg.brightness}% (темнее)` : "0% (оригинал)"}</b>
+            </span>
+            <input
+                type="range"
+                min="-90"
+                max="90"
+                step="5"
+                value={customBg.brightness}
+                oninput={(e) => updateBackgroundSettings({ brightness: Number(e.target.value) })}
+            />
+        </label>
+
+        <label class="bg-slider-row flex-column">
+            <span class="bg-slider-label">
+                Размытие (blur): <b>{customBg.blur} px</b>
+            </span>
+            <input
+                type="range"
+                min="0"
+                max="24"
+                step="1"
+                value={customBg.blur}
+                oninput={(e) => updateBackgroundSettings({ blur: Number(e.target.value) })}
+            />
+        </label>
+
+        <label class="bg-slider-row flex-column">
+            <span class="bg-slider-label">
+                Непрозрачность панелей: <b>{customBg.panelOpacity}%</b>
+            </span>
+            <input
+                type="range"
+                min="35"
+                max="100"
+                step="5"
+                value={customBg.panelOpacity}
+                oninput={(e) => updateBackgroundSettings({ panelOpacity: Number(e.target.value) })}
+            />
+        </label>
+
+        <div class="bg-fit-row flex-row">
+            <span class="bg-slider-label">Масштаб фона:</span>
+            <button
+                type="button"
+                class="bg-btn"
+                class:bg-btn-primary={customBg.fit === "cover"}
+                onclick={() => updateBackgroundSettings({ fit: "cover" })}
+            >
+                Заполнить
+            </button>
+            <button
+                type="button"
+                class="bg-btn"
+                class:bg-btn-primary={customBg.fit === "contain"}
+                onclick={() => updateBackgroundSettings({ fit: "contain" })}
+            >
+                Целиком
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .app-settings {
+        align-items: center;
+        margin-top: 40px;
+        padding-bottom: 50px;
+    }
+
+    .rpc-id-card {
+        width: 75%;
+        margin: 4px 0 12px;
+        background: var(--alt-background-color);
+        border-radius: 12px;
+        padding: 12px 16px;
+        box-sizing: border-box;
+        gap: 8px;
+    }
+
+    .bg-settings-card {
+        width: 75%;
+        margin-top: 16px;
+        background: var(--alt-background-color);
+        border-radius: 14px;
+        padding: 18px 20px;
+        box-sizing: border-box;
+        gap: 12px;
+    }
+
+    .bg-title {
+        font-size: 16px;
+        font-weight: 700;
+    }
+
+    .bg-desc {
+        font-size: 12.5px;
+        color: var(--secondary-text-color);
+    }
+
+    .bg-error {
+        font-size: 12.5px;
+        color: #ff8e8e;
+        background: rgba(190, 20, 20, 0.2);
+        padding: 6px 10px;
+        border-radius: 8px;
+    }
+
+    .bg-actions {
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .bg-url-input {
+        flex: 1;
+        min-width: 180px;
+        height: 36px;
+        border-radius: 9px;
+        border: 1px solid var(--alt-gray-background-color, #2c2828);
+        background: var(--background-color);
+        color: var(--main-text-color);
+        padding: 0 12px;
+        font-size: 13px;
+    }
+
+    .bg-btn {
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 9px;
+        background: var(--select-button-color);
+        color: var(--main-text-color);
+        font-weight: 600;
+        font-size: 13px;
+    }
+
+    .bg-btn-primary {
+        background: var(--slider-button-active-color, #cc2e56);
+        color: #fff;
+    }
+
+    .bg-btn-danger {
+        background: rgba(190, 20, 20, 0.25);
+        color: #ff9c9c;
+    }
+
+    .bg-preview {
+        width: 100%;
+        height: 120px;
+        border-radius: 10px;
+        background-position: center;
+        background-repeat: no-repeat;
+        overflow: hidden;
+        border: 1px solid var(--alt-gray-background-color, #2c2828);
+    }
+
+    .bg-preview-overlay {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 13px;
+        color: #fff;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    }
+
+    .bg-slider-row {
+        gap: 4px;
+    }
+
+    .bg-slider-label {
+        font-size: 13px;
+        color: var(--secondary-text-color);
+    }
+
+    .bg-fit-row {
+        align-items: center;
+        gap: 8px;
+    }
+</style>

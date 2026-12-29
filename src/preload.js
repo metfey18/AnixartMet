@@ -1,0 +1,108 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('titleBarAPI', {
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  maximize: () => ipcRenderer.invoke('window:maximize'),
+  close: () => ipcRenderer.invoke('window:close'),
+});
+
+contextBridge.exposeInMainWorld('analytics', {
+  trackEvent: () => Promise.resolve(false),
+});
+
+contextBridge.exposeInMainWorld('winApi', {
+  openLink: (link) => ipcRenderer.invoke('winApi:openLink', link),
+  showScreenshotFolder: (filePath) => ipcRenderer.invoke('winApi:showScreenshotFolder', filePath),
+});
+
+contextBridge.exposeInMainWorld('playerTools', {
+  saveScreenshot: (payload) => ipcRenderer.invoke('player:saveScreenshot', payload),
+  captureFrame: (payload) => ipcRenderer.invoke('player:captureFrame', payload),
+  fetchImageDataUrl: (url) => ipcRenderer.invoke('player:fetchImageDataUrl', url),
+});
+
+contextBridge.exposeInMainWorld('appearance', {
+  pickBackground: () => ipcRenderer.invoke('appearance:pickBackground'),
+  loadBackground: () => ipcRenderer.invoke('appearance:loadBackground'),
+  clearBackground: () => ipcRenderer.invoke('appearance:clearBackground'),
+});
+
+contextBridge.exposeInMainWorld('profileTools', {
+  uploadAvatar: (host, token) => ipcRenderer.invoke('profile:uploadAvatar', host, token),
+  deleteAvatar: (host, token) => ipcRenderer.invoke('profile:deleteAvatar', host, token),
+});
+
+contextBridge.exposeInMainWorld('mobileSync', {
+  getStatus: () => ipcRenderer.invoke('mobileSync:getStatus'),
+  start: (port) => ipcRenderer.invoke('mobileSync:start', port),
+  stop: () => ipcRenderer.invoke('mobileSync:stop'),
+  setPositions: (positions) => ipcRenderer.invoke('mobileSync:setPositions', positions),
+  onPositionsUpdated: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('mobileSync:positionsUpdated', listener);
+    return () => ipcRenderer.removeListener('mobileSync:positionsUpdated', listener);
+  },
+});
+
+contextBridge.exposeInMainWorld('mediaParser', {
+  kodik: (url) => ipcRenderer.invoke('mediaParser:kodik', url),
+  sibnet: (url) => ipcRenderer.invoke('mediaParser:sibnet', url),
+  libria: (url) => ipcRenderer.invoke('mediaParser:libria', url),
+});
+
+contextBridge.exposeInMainWorld('elecWindow', {
+  getSize: () => ipcRenderer.invoke('window:getSize'),
+  exitFullscreen: () => ipcRenderer.invoke('window:leaveFullScreen'),
+  enterFullscreen: () => ipcRenderer.invoke('window:enterFullScreen'),
+  isFullscreen: () => ipcRenderer.invoke('window:isFullScreen'),
+  onFullscreenChange: (callback) => {
+    const listener = (_event, state) => callback(Boolean(state));
+    ipcRenderer.on('window:fullscreenChanged', listener);
+    return () => ipcRenderer.removeListener('window:fullscreenChanged', listener);
+  },
+});
+
+contextBridge.exposeInMainWorld('anixartBridge', {
+  logRequests: process.argv.includes('--anidesk-log-api'),
+  request: (host, token, group, method, args) =>
+    ipcRenderer.invoke('anixart:request', host, token, group, method, args),
+});
+
+contextBridge.exposeInMainWorld('prc', {
+  getVersions: () => ipcRenderer.invoke('prc:getVersions'),
+});
+
+contextBridge.exposeInMainWorld('discordRPC', {
+  setActivity: (activity) => ipcRenderer.invoke('discordRPC:setActivity', activity),
+});
+
+contextBridge.exposeInMainWorld('settings', {
+  getAll: () => ipcRenderer.invoke('settings:getAll'),
+  get: (key) => ipcRenderer.invoke('settings:get', key),
+  set: (key, value) => ipcRenderer.invoke('settings:set', key, value),
+});
+
+contextBridge.exposeInMainWorld('watchTogether', {
+  getState: () => ipcRenderer.invoke('wt:getState'),
+  getAddresses: () => ipcRenderer.invoke('wt:getAddresses'),
+  hostRoom: (options) => ipcRenderer.invoke('wt:hostRoom', options),
+  joinRoom: (options) => ipcRenderer.invoke('wt:joinRoom', options),
+  leaveRoom: () => ipcRenderer.invoke('wt:leaveRoom'),
+  startTunnel: () => ipcRenderer.invoke('wt:startTunnel'),
+  stopTunnel: () => ipcRenderer.invoke('wt:stopTunnel'),
+  sendChat: (text) => ipcRenderer.invoke('wt:sendChat', text),
+  sendReaction: (emoji) => ipcRenderer.invoke('wt:sendReaction', emoji),
+  sendControl: (payload) => ipcRenderer.invoke('wt:sendControl', payload),
+  sendMedia: (payload) => ipcRenderer.invoke('wt:sendMedia', payload),
+  sendHeartbeat: (payload) => ipcRenderer.invoke('wt:sendHeartbeat', payload),
+  sendBuffering: (flag) => ipcRenderer.invoke('wt:sendBuffering', flag),
+  addSuggestion: (suggestion) => ipcRenderer.invoke('wt:addSuggestion', suggestion),
+  voteSuggestion: (id) => ipcRenderer.invoke('wt:voteSuggestion', id),
+  removeSuggestion: (id) => ipcRenderer.invoke('wt:removeSuggestion', id),
+  requestSync: (snapshot) => ipcRenderer.invoke('wt:requestSync', snapshot),
+  onEvent: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('wt:event', listener);
+    return () => ipcRenderer.removeListener('wt:event', listener);
+  },
+});
