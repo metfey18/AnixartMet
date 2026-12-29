@@ -74,6 +74,13 @@
         <div class="app-info flex-column">
             <span class="app-title">AnixartMet</span>
             <span class="app-version">{currentVersion}</span>
+            <button
+                type="button"
+                class="app-repo-link"
+                onclick={() => window.winApi?.openLink("https://github.com/metfey18/AnixartMet")}
+            >
+                github.com/metfey18/AnixartMet ↗
+            </button>
             <p class="app-description">
                 Десктоп-клиент для <strong>Anixart</strong> с поддержкой совместного просмотра с друзьями, сохранения таймингов, оценки релизов, смены аватарки, тир-листа и кастомизации интерфейса.
             </p>
@@ -163,6 +170,24 @@
         font-size: 13px;
         color: var(--third-text-color);
         font-weight: 600;
+    }
+
+    .app-repo-link {
+        width: fit-content;
+        background: transparent;
+        border: none;
+        padding: 0;
+        margin-top: 2px;
+        color: #ff6b93;
+        font-size: 13.5px;
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
+    }
+
+    .app-repo-link:hover {
+        color: #ff8fb0;
     }
 
     .app-description {

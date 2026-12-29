@@ -28,7 +28,8 @@ contextBridge.exposeInMainWorld('appearance', {
 });
 
 contextBridge.exposeInMainWorld('profileTools', {
-  uploadAvatar: (host, token) => ipcRenderer.invoke('profile:uploadAvatar', host, token),
+  pickAvatarFile: () => ipcRenderer.invoke('profile:pickAvatarFile'),
+  uploadAvatarData: (host, token, payload) => ipcRenderer.invoke('profile:uploadAvatarData', host, token, payload),
   deleteAvatar: (host, token) => ipcRenderer.invoke('profile:deleteAvatar', host, token),
 });
 

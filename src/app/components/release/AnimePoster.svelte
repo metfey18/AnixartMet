@@ -110,19 +110,23 @@
 
 <style>
     .anime-poster img {
+        display: block;
+        width: var(--width);
+        height: var(--height);
         border-radius: var(--border-radius);
         outline-color: var(--color);
         outline-style: var(--border-enabled);
         outline-width: 3px;
         object-fit: cover;
+        image-rendering: -webkit-optimize-contrast;
+        image-rendering: high-quality;
+        backface-visibility: hidden;
         transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-                    box-shadow 0.28s ease,
-                    filter 0.28s ease;
+                    box-shadow 0.28s ease;
     }
 
     .anime-poster:hover img {
         transform: scale(1.03);
-        filter: brightness(1.06);
     }
 
     .poster-snow-cap {

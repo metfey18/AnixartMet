@@ -5,8 +5,8 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 const GITHUB_REPO = 'metfey18/AnixartMet';
-const CURRENT_BUILD_NUMBER = 31;
-const CURRENT_VERSION_LABEL = '0.0.1-beta.8 (AnixartMet r31)';
+const CURRENT_BUILD_NUMBER = 32;
+const CURRENT_VERSION_LABEL = '0.0.1-beta.8 (AnixartMet r32)';
 
 function parseBuildNumber(tag) {
   if (typeof tag !== 'string') return 0;

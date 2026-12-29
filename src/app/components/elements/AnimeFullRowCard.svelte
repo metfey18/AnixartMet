@@ -67,7 +67,6 @@
 
     anime-full-row-card:hover :global(.anime-poster img) {
         transform: scale(1.045);
-        filter: brightness(1.07);
     }
 
     anime-full-row-card:hover :global(.poster-snow-cap) {

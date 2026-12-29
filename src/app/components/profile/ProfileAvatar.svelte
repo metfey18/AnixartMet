@@ -13,18 +13,23 @@
 
 <div class="profile-avatar" class:avatar-online={isOnline} style="--outline-width: {outlineWidth}px; --width: {size.width}px; --height: {size.height}px; --z-index: {skeletonZIndex}">
     <div class="avatar-skeleton" class:hide={isLoaded}></div>
-    <img src="{src}" alt="{alt ?? "Avatar"}" onload={() => (isLoaded = true)} width="{size.width}px" height="{size.height}px" />
+    <img src="{src}" alt="{alt ?? "Avatar"}" onload={() => (isLoaded = true)} width={size.width} height={size.height} decoding="async" />
 </div>
 
 <style>
     .profile-avatar img {
-        border-radius: 100%;
+        border-radius: 50%;
+        width: 100%;
+        height: 100%;
+        display: block;
         object-fit: cover;
+        image-rendering: -webkit-optimize-contrast;
+        image-rendering: high-quality;
     }
 
     .avatar-online {
         outline: var(--outline-width) solid var(--good-reputation-color);
-        border-radius: 100%;
+        border-radius: 50%;
     }
 
     .profile-avatar {
@@ -32,17 +37,18 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        width: calc(var(--width) + 2px);
-        height: calc(var(--height) + 1px);
-        max-width: var(--width);
-        max-height: var(--height);
+        width: var(--width);
+        height: var(--height);
+        min-width: var(--width);
+        min-height: var(--height);
+        flex-shrink: 0;
     }
 
     .avatar-skeleton {
-        width: calc(var(--width) + 2px);
-        height: calc(var(--height) + 2px);
+        width: var(--width);
+        height: var(--height);
         position: absolute;
-        border-radius: 100%;
+        border-radius: 50%;
         background-color: var(--skeleton-background-color);
         animation: skeletonAnimation 3s ease-in-out 100ms infinite forwards;
     }

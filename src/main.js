@@ -228,7 +228,7 @@ function createWindow() {
       devTools: SettingsFirst.EnableDevTools,
       additionalArguments: SettingsFirst.EnableDevTools ? ['--anidesk-log-api'] : [],
     },
-    icon: "./public/assets/icons/anidesk-icon.png",
+    icon: path.join(__dirname, '..', 'public', 'assets', 'icons', 'anidesk-icon.png'),
     show: false,
   });
 
@@ -800,9 +800,7 @@ function ensureAnixartClient(host, token) {
   return anixartConnection.client;
 }
 
-handle("profile:uploadAvatar", async (host, token) => {
-  if (!token) return { ok: false, error: "Нужно войти в аккаунт" };
-  const client = ensureAnixartClient(host, token);
+handle("profile:pickAvatarFile", async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
     title: "Выберите новую аватарку для Anixart",
     properties: ['openFile'],
@@ -820,14 +818,43 @@ handle("profile:uploadAvatar", async (host, token) => {
 
   try {
     const buffer = fs.readFileSync(srcPath);
-    const res = await client.endpoints.profilePreference.avatarEdit(buffer, path.basename(srcPath));
+    return {
+      ok: true,
+      name: path.basename(srcPath),
+      mime,
+      dataUrl: `data:${mime};base64,${buffer.toString('base64')}`,
+    };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Не удалось прочитать файл" };
+  }
+});
+
+handle("profile:uploadAvatarData", async (host, token, payload) => {
+  if (!token) return { ok: false, error: "Нужно войти в аккаунт" };
+  const dataUrl = payload?.dataUrl;
+  if (typeof dataUrl !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl)) {
+    return { ok: false, error: "Некорректные данные изображения" };
+  }
+  const client = ensureAnixartClient(host, token);
+  const commaIdx = dataUrl.indexOf(',');
+  const mime = dataUrl.slice(5, dataUrl.indexOf(';'));
+  const ext = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
+  const baseName = String(payload?.name || 'avatar').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32) || 'avatar';
+  const fileName = `${baseName}${ext}`;
+  const buffer = Buffer.from(dataUrl.slice(commaIdx + 1), 'base64');
+  if (!buffer.length || buffer.length > 10 * 1024 * 1024) {
+    return { ok: false, error: "Недопустимый размер изображения" };
+  }
+
+  try {
+    const res = await client.endpoints.profilePreference.avatarEdit(buffer, fileName);
     if (res?.code === 0) {
       const profileRes = await client.endpoints.profilePreference.my().catch(() => null);
       const avatarUrl = profileRes?.avatar || null;
       return {
         ok: true,
         avatarUrl,
-        previewDataUrl: `data:${mime};base64,${buffer.toString('base64')}`,
+        previewDataUrl: dataUrl,
       };
     }
     return { ok: false, error: `Anixart отклонил загрузку (код ${res?.code ?? "unknown"})` };

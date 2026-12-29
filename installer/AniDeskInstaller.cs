@@ -29,8 +29,8 @@ namespace AniDeskInstaller
 
     internal static class BuildInfo
     {
-        public const string BuildId = "0.0.1-beta.8-met31";
-        public const string DisplayVersion = "0.0.1-beta.8 (AnixartMet r31)";
+        public const string BuildId = "0.0.1-beta.8-met32";
+        public const string DisplayVersion = "0.0.1-beta.8 (AnixartMet r32)";
         public const string PayloadResourceName = "AnixartMetPayload.7z";
         public const string SevenZrResourceName = "7zr.exe";
         public const string AppSubdir = "app-0.0.1-beta8";
@@ -655,6 +655,22 @@ namespace AniDeskInstaller
             var realExe = Path.Combine(targetAppDir, "anidesk.exe");
             var launchTarget = File.Exists(stubExe) ? stubExe : realExe;
             var updateExe = Path.Combine(installPath, "Update.exe");
+            var iconDest = Path.Combine(installPath, "AnixartMet.ico");
+            try
+            {
+                using (var iconStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AnixartMet.ico"))
+                {
+                    if (iconStream != null)
+                    {
+                        using (var fs = File.Create(iconDest))
+                        {
+                            iconStream.CopyTo(fs);
+                        }
+                    }
+                }
+            }
+            catch { }
+            var iconLocation = File.Exists(iconDest) ? iconDest + ",0" : realExe + ",0";
 
             try
             {
@@ -664,7 +680,7 @@ namespace AniDeskInstaller
                     {
                         key.SetValue("DisplayName", "AnixartMet");
                         key.SetValue("DisplayVersion", BuildInfo.BuildId);
-                        key.SetValue("DisplayIcon", launchTarget + ",0");
+                        key.SetValue("DisplayIcon", iconLocation);
                         key.SetValue("InstallLocation", installPath);
                         if (File.Exists(updateExe))
                         {
@@ -721,7 +737,7 @@ namespace AniDeskInstaller
                 var startMenuShortcut = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.Programs),
                     "AnixartMet.lnk");
-                CreateShortcut(startMenuShortcut, launchTarget, installPath, "AnixartMet");
+                CreateShortcut(startMenuShortcut, launchTarget, installPath, "AnixartMet", iconLocation);
             }
             catch { }
 
@@ -733,7 +749,7 @@ namespace AniDeskInstaller
                 try
                 {
                     if (File.Exists(oldShortcut)) File.Delete(oldShortcut);
-                    CreateShortcut(newShortcut, launchTarget, installPath, "AnixartMet");
+                    CreateShortcut(newShortcut, launchTarget, installPath, "AnixartMet", iconLocation);
                 }
                 catch { }
             }
@@ -746,9 +762,22 @@ namespace AniDeskInstaller
                 }
                 catch { }
             }
+
+            // Refresh Windows Explorer icon cache immediately
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "ie4uinit.exe",
+                    Arguments = "-show",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+            }
+            catch { }
         }
 
-        private static void CreateShortcut(string shortcutPath, string targetPath, string workingDir, string description)
+        private static void CreateShortcut(string shortcutPath, string targetPath, string workingDir, string description, string iconLocation)
         {
             if (!File.Exists(targetPath)) return;
             var shellType = Type.GetTypeFromProgID("WScript.Shell");
@@ -757,7 +786,7 @@ namespace AniDeskInstaller
             lnk.TargetPath = targetPath;
             lnk.WorkingDirectory = workingDir;
             lnk.Description = description;
-            lnk.IconLocation = targetPath + ",0";
+            lnk.IconLocation = !string.IsNullOrEmpty(iconLocation) ? iconLocation : targetPath + ",0";
             lnk.Save();
         }
 

@@ -10,6 +10,7 @@
     import BaseModal from "../components/modal/BaseModal.svelte";
     import ChangePasswordModal from "../components/settings/ChangePasswordModal.svelte";
     import ChangeEmailModal from "../components/settings/ChangeEmailModal.svelte";
+    import AvatarCropModal from "../components/settings/AvatarCropModal.svelte";
     import AuthPlaceholder from "../pages/AuthPlaceholder.svelte";
     import Preloader from "../components/gui/Preloader.svelte";
 
@@ -17,6 +18,8 @@
         avatarBusy = false,
         avatarStatus = "",
         avatarPreview = null,
+        cropSrc = "",
+        cropFileName = "avatar.jpg",
         showChangePasswordModal = false,
         showChangeEmailModal = false;
 
@@ -26,27 +29,44 @@
 
     async function handleUploadAvatar() {
         if (avatarBusy || !window.anixSession?.token) return;
+        avatarStatus = "";
+        try {
+            const res = await window.profileTools?.pickAvatarFile();
+            if (res?.canceled) return;
+            if (!res?.ok || !res.dataUrl) {
+                avatarStatus = res?.error || "Не удалось открыть изображение";
+                return;
+            }
+            cropSrc = res.dataUrl;
+            cropFileName = res.name || "avatar.jpg";
+        } catch (err) {
+            avatarStatus = err?.message || "Ошибка при выборе файла";
+        }
+    }
+
+    async function handleConfirmAvatarCrop(event) {
+        const dataUrl = event?.detail?.dataUrl;
+        if (!dataUrl || avatarBusy || !window.anixSession?.token) return;
         avatarBusy = true;
         avatarStatus = "";
         try {
-            const res = await window.profileTools?.uploadAvatar(
+            const res = await window.profileTools?.uploadAvatarData(
                 getCurrentApiHost(),
                 window.anixSession.token,
+                { dataUrl, name: cropFileName },
             );
-            if (res?.canceled) return;
             if (res?.ok) {
-                avatarPreview = res.avatarUrl || res.previewDataUrl || null;
+                avatarPreview = res.avatarUrl || res.previewDataUrl || dataUrl;
                 if (res.avatarUrl && window.anixSession) {
                     window.anixSession.avatar = res.avatarUrl;
                 }
-                // Update sidebar avatar immediately if rendered
                 const sidebarImg = document.querySelector(".left-menu .profile-avatar img, .profile-menu-avatar img");
                 if (sidebarImg && avatarPreview) {
                     sidebarImg.src = avatarPreview;
                 }
-                // Invalidate cached profile so reopening profile fetches fresh avatar
                 anixApi.profilePreference.my().catch(() => null);
-                avatarStatus = "Аватарка обновлена в Anixart!";
+                avatarStatus = "Аватарка обрезана и обновлена в Anixart!";
+                cropSrc = "";
             } else {
                 avatarStatus = res?.error || "Не удалось обновить аватарку";
             }
@@ -366,6 +386,14 @@
         <AuthPlaceholder />
     {/if}
     {/await}
+    {#if cropSrc}
+        <AvatarCropModal
+            src={cropSrc}
+            busy={avatarBusy}
+            on:cancel={() => (cropSrc = "")}
+            on:confirm={handleConfirmAvatarCrop}
+        />
+    {/if}
 </div>
 
 <style>

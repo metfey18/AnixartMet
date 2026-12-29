@@ -73,6 +73,7 @@ Write-Host "Compiling compressed AnixartMet smart installer..."
     /codepage:65001 `
     "/win32icon:$iconFile" `
     "/resource:$sevenZr,7zr.exe" `
+    "/resource:$iconFile,AnixartMet.ico" `
     "/resource:$payload7z,AnixartMetPayload.7z" `
     /r:System.dll `
     /r:System.Core.dll `
