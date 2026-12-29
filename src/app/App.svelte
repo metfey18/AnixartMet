@@ -52,6 +52,37 @@
     let isFullscreen = false;
 
     let firstRun;
+    let availableUpdate = null;
+    let updateDownloading = false;
+    let updatePercent = 0;
+
+    setTimeout(async () => {
+        try {
+            const res = await window.updater?.check();
+            if (res?.ok && res.hasUpdate) {
+                availableUpdate = res;
+            }
+        } catch {}
+    }, 6000);
+
+    async function runBannerUpdate() {
+        if (!availableUpdate?.downloadUrl || updateDownloading) return;
+        updateDownloading = true;
+        updatePercent = 0;
+        const unsub = window.updater?.onProgress?.((p) => {
+            updatePercent = p?.percent ?? 0;
+        });
+        try {
+            const res = await window.updater?.downloadAndInstall(availableUpdate.downloadUrl);
+            if (!res?.ok) {
+                updateDownloading = false;
+            }
+        } catch {
+            updateDownloading = false;
+        } finally {
+            unsub?.();
+        }
+    }
 
     const firstRunRaw = localStorageWritable("first_run", true);
     firstRunRaw.subscribe((value) => (firstRun = value));
@@ -442,9 +473,93 @@
             </div>
         {/key}
     </div>
+    {#if availableUpdate}
+        <div class="update-toast flex-column" role="status">
+            <div class="update-toast-title">Доступно обновление {availableUpdate.latestName}</div>
+            {#if updateDownloading}
+                <div class="update-toast-bar">
+                    <div class="update-toast-fill" style="width: {updatePercent}%"></div>
+                </div>
+                <span class="update-toast-sub">Скачивание: {updatePercent}%</span>
+            {:else}
+                <div class="update-toast-actions flex-row">
+                    <button type="button" class="update-toast-btn primary" on:click={runBannerUpdate}>
+                        Обновить
+                    </button>
+                    <button type="button" class="update-toast-btn" on:click={() => (availableUpdate = null)}>
+                        Позже
+                    </button>
+                </div>
+            {/if}
+        </div>
+    {/if}
 </main>
 
 <style>
+    .update-toast {
+        position: fixed;
+        right: 22px;
+        bottom: 22px;
+        z-index: 9500;
+        gap: 10px;
+        min-width: 260px;
+        padding: 14px 16px;
+        border-radius: 14px;
+        background: rgba(20, 20, 26, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        color: #f4f2ee;
+    }
+
+    .update-toast-title {
+        font-size: 13.5px;
+        font-weight: 700;
+    }
+
+    .update-toast-sub {
+        font-size: 12px;
+        color: rgba(244, 242, 238, 0.72);
+    }
+
+    .update-toast-actions {
+        gap: 8px;
+    }
+
+    .update-toast-btn {
+        padding: 6px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.08);
+        color: #f4f2ee;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .update-toast-btn.primary {
+        background: #cc2e56;
+        border-color: transparent;
+        color: #fff;
+    }
+
+    .update-toast-btn.primary:hover {
+        background: #e03763;
+    }
+
+    .update-toast-bar {
+        width: 100%;
+        height: 6px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+    }
+
+    .update-toast-fill {
+        height: 100%;
+        background: #cc2e56;
+        transition: width 0.15s ease;
+    }
+
     .main-content {
         display: flex;
         flex-direction: row;

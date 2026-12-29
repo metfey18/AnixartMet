@@ -29,8 +29,8 @@ namespace AniDeskInstaller
 
     internal static class BuildInfo
     {
-        public const string BuildId = "0.0.1-beta.8-met30";
-        public const string DisplayVersion = "0.0.1-beta.8 (AnixartMet r30)";
+        public const string BuildId = "0.0.1-beta.8-met31";
+        public const string DisplayVersion = "0.0.1-beta.8 (AnixartMet r31)";
         public const string PayloadResourceName = "AnixartMetPayload.7z";
         public const string SevenZrResourceName = "7zr.exe";
         public const string AppSubdir = "app-0.0.1-beta8";

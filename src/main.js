@@ -16,6 +16,7 @@ const { isBoolean, isText, isRecord, apiHosts, validArguments } = require('./ani
 const { WatchTogetherService, getLocalAddresses } = require('./watchTogether');
 const { MobileSyncServer, DEFAULT_MOBILE_PORT } = require('./mobileSync');
 const { TunnelManager } = require('./tunnelManager');
+const githubUpdater = require('./githubUpdater');
 /**
  * @type {BrowserWindow}
  */
@@ -869,3 +870,20 @@ handle("mobileSync:setPositions", (positions) => {
   }
   return false;
 });
+
+// GitHub Releases updater
+handle("updater:getInfo", () => ({
+  repo: githubUpdater.GITHUB_REPO,
+  currentBuild: githubUpdater.CURRENT_BUILD_NUMBER,
+  currentVersion: githubUpdater.CURRENT_VERSION_LABEL,
+}));
+handle("updater:check", () => githubUpdater.checkForUpdates());
+handle("updater:downloadAndInstall", (downloadUrl) =>
+  githubUpdater.downloadAndInstallUpdate(downloadUrl, (progress) => {
+    const contents = mainWindow?.webContents;
+    if (contents && !contents.isDestroyed()) {
+      contents.send('updater:progress', progress);
+    }
+  })
+);
+handle("updater:openReleases", () => githubUpdater.openReleasesPage());

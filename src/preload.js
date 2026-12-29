@@ -32,6 +32,18 @@ contextBridge.exposeInMainWorld('profileTools', {
   deleteAvatar: (host, token) => ipcRenderer.invoke('profile:deleteAvatar', host, token),
 });
 
+contextBridge.exposeInMainWorld('updater', {
+  getInfo: () => ipcRenderer.invoke('updater:getInfo'),
+  check: () => ipcRenderer.invoke('updater:check'),
+  downloadAndInstall: (url) => ipcRenderer.invoke('updater:downloadAndInstall', url),
+  openReleases: () => ipcRenderer.invoke('updater:openReleases'),
+  onProgress: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('updater:progress', listener);
+    return () => ipcRenderer.removeListener('updater:progress', listener);
+  },
+});
+
 contextBridge.exposeInMainWorld('mobileSync', {
   getStatus: () => ipcRenderer.invoke('mobileSync:getStatus'),
   start: (port) => ipcRenderer.invoke('mobileSync:start', port),
