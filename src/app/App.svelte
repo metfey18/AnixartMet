@@ -496,7 +496,7 @@
                 </div>
             {:else}
                 <span class="update-toast-title">
-                    {updateError ? updateError : `Доступно обновление (r${availableUpdate.latestBuild})`}
+                    {updateError ? updateError : `Доступно обновление ${availableUpdate.latestTag || availableUpdate.latestName}`}
                 </span>
                 <button type="button" class="update-toast-btn primary" on:click={runBannerUpdate}>
                     Обновить

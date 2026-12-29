@@ -130,6 +130,7 @@ const activeRpcClientId = SettingsFirst.DiscordRpcClientId || rpcClientId;
 
 const discordRpcClient = new rpc.Client({
   clientId: activeRpcClientId,
+  fallbackClientId: rpcClientId,
   transport: { type: 'ipc' }
 })
 
@@ -198,7 +199,7 @@ function isActivity(activity) {
       case 'state':
       case 'details':
       case 'largeImageKey':
-      case 'largeImageText': return isText(value, 128);
+      case 'largeImageText': return isText(value, 256);
       case 'instance': return isBoolean(value);
       case 'startTimestamp':
       case 'endTimestamp': return Number.isFinite(value) && value >= 0 && value <= 8640000000000000;
@@ -510,6 +511,8 @@ handle("winApi:openLink", async (link) => {
   }
 });
 
+const RPC_ICON_URL = 'https://raw.githubusercontent.com/metfey18/AnixartMet/main/public/assets/icons/anidesk-transparent.png';
+
 handle("discordRPC:setActivity", async (activity) => {
   if (!SettingsFirst.EnableRPC) return false;
   if (!isActivity(activity)) {
@@ -520,11 +523,9 @@ handle("discordRPC:setActivity", async (activity) => {
     ...activity,
     name: activity.name || "AnixartMet",
     statusDisplayType: activity.statusDisplayType ?? 2,
+    largeImageKey: RPC_ICON_URL,
     largeImageText: activity.largeImageText || "AnixartMet",
   };
-  if (activeRpcClientId !== rpcClientId) {
-    delete payload.largeImageKey;
-  }
   if (Array.isArray(payload.buttons) && payload.buttons.length === 0) {
     delete payload.buttons;
   }
@@ -901,8 +902,8 @@ handle("mobileSync:setPositions", (positions) => {
 // GitHub Releases updater
 handle("updater:getInfo", () => ({
   repo: githubUpdater.GITHUB_REPO,
-  currentBuild: githubUpdater.CURRENT_BUILD_NUMBER,
   currentVersion: githubUpdater.CURRENT_VERSION_LABEL,
+  version: githubUpdater.CURRENT_VERSION,
 }));
 handle("updater:check", () => githubUpdater.checkForUpdates());
 handle("updater:downloadAndInstall", (downloadUrl) =>

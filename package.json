@@ -1,7 +1,7 @@
 {
   "name": "anidesk",
-  "version": "0.0.1-beta.8",
-  "description": "Unofficial desktop client of Anixart",
+  "version": "1.0.0",
+  "description": "AnixartMet — desktop client for Anixart",
   "main": "./src/main.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",

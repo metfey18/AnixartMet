@@ -112,9 +112,11 @@ function formatDiscordActivity(activity) {
 }
 
 class LightweightDiscordRpc extends EventEmitter {
-  constructor({ clientId, pipeCandidates } = {}) {
+  constructor({ clientId, fallbackClientId, pipeCandidates } = {}) {
     super();
     this.clientId = String(clientId || '');
+    this.fallbackClientId = fallbackClientId ? String(fallbackClientId) : '';
+    this.usedFallback = false;
     this.pipeCandidates = pipeCandidates || null;
     this.socket = null;
     this.buffer = Buffer.alloc(0);
@@ -200,11 +202,20 @@ class LightweightDiscordRpc extends EventEmitter {
             if (op === OP_PING) {
               this.sendPacket(OP_PONG, msg);
             } else if (op === OP_CLOSE) {
+              const closeCode = msg?.code;
               this.cleanupSocket();
               if (!readyResolved) {
                 readyResolved = true;
                 clearTimeout(readyTimer);
-                reject(new Error('Discord closed handshake'));
+                if (closeCode === 4000 && this.fallbackClientId && !this.usedFallback && this.clientId !== this.fallbackClientId) {
+                  this.usedFallback = true;
+                  this.clientId = this.fallbackClientId;
+                  console.warn('[RPC] Invalid custom Client ID — falling back to default AnixartMet ID');
+                  this.connectingPromise = null;
+                  this.login().then(resolve, reject);
+                  return;
+                }
+                reject(new Error(`Discord closed handshake${closeCode ? ` (${closeCode})` : ''}`));
               }
             } else if (op === OP_FRAME) {
               if (msg?.cmd === 'DISPATCH' && msg?.evt === 'READY') {

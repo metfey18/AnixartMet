@@ -5,14 +5,29 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 const GITHUB_REPO = 'metfey18/AnixartMet';
-const CURRENT_BUILD_NUMBER = 34;
-const CURRENT_VERSION_LABEL = '0.0.1-beta.8 (AnixartMet r34)';
+const CURRENT_VERSION = '1.0.0';
+const CURRENT_VERSION_LABEL = `AnixartMet v${CURRENT_VERSION}`;
 
-function parseBuildNumber(tag) {
-  if (typeof tag !== 'string') return 0;
-  const match = /-met(\d+)/i.exec(tag);
-  return match ? Number(match[1]) : 0;
+function parseVersionTuple(tag) {
+  if (typeof tag !== 'string') return [0, 0, 0];
+  const clean = tag.trim();
+  const legacyMatch = /-met(\d+)/i.exec(clean);
+  if (legacyMatch) return [0, 0, Number(legacyMatch[1])];
+  const semverMatch = /^v?(\d+)\.(\d+)(?:\.(\d+))?/i.exec(clean);
+  if (semverMatch) {
+    return [Number(semverMatch[1]), Number(semverMatch[2]), Number(semverMatch[3] || 0)];
+  }
+  return [0, 0, 0];
 }
+
+function compareVersionTuples(a, b) {
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+const CURRENT_TUPLE = parseVersionTuple(CURRENT_VERSION);
 
 async function checkForUpdates() {
   try {
@@ -22,13 +37,12 @@ async function checkForUpdates() {
       headers: {
         'Accept': 'application/vnd.github+json',
         'Cache-Control': 'no-cache',
-        'User-Agent': `AnixartMet/${CURRENT_BUILD_NUMBER}`,
+        'User-Agent': `AnixartMet/${CURRENT_VERSION}`,
       },
     });
     if (!res.ok) {
       return {
         ok: false,
-        currentBuild: CURRENT_BUILD_NUMBER,
         currentVersion: CURRENT_VERSION_LABEL,
         error: `GitHub вернул HTTP ${res.status}`,
       };
@@ -41,35 +55,34 @@ async function checkForUpdates() {
         const asset = Array.isArray(r.assets)
           ? r.assets.find((a) => /^AnixartMet-Setup.*\.exe$/i.test(String(a.name || '')))
           : null;
+        const tag = String(r.tag_name || '');
         return {
           release: r,
           asset,
-          build: parseBuildNumber(String(r.tag_name || '')),
+          tag,
+          tuple: parseVersionTuple(tag),
         };
       })
-      .filter((item) => item.build > 0 && item.asset?.browser_download_url)
-      .sort((a, b) => b.build - a.build);
+      .filter((item) => compareVersionTuples(item.tuple, [0, 0, 0]) > 0 && item.asset?.browser_download_url)
+      .sort((a, b) => compareVersionTuples(b.tuple, a.tuple));
 
     const best = candidates[0];
     if (!best) {
       return {
         ok: true,
         hasUpdate: false,
-        currentBuild: CURRENT_BUILD_NUMBER,
         currentVersion: CURRENT_VERSION_LABEL,
       };
     }
 
-    const { release, asset, build: latestBuild } = best;
-    const latestTag = String(release.tag_name || '');
-    const hasUpdate = latestBuild > CURRENT_BUILD_NUMBER;
+    const { release, asset, tag: latestTag, tuple: latestTuple } = best;
+    const hasUpdate = compareVersionTuples(latestTuple, CURRENT_TUPLE) > 0;
     return {
       ok: true,
       hasUpdate,
-      currentBuild: CURRENT_BUILD_NUMBER,
       currentVersion: CURRENT_VERSION_LABEL,
       latestTag,
-      latestBuild,
+      latestBuild: latestTuple.join('.'),
       latestName: String(release.name || latestTag),
       notes: String(release.body || ''),
       releaseUrl: String(release.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`),
@@ -80,7 +93,6 @@ async function checkForUpdates() {
   } catch (err) {
     return {
       ok: false,
-      currentBuild: CURRENT_BUILD_NUMBER,
       currentVersion: CURRENT_VERSION_LABEL,
       error: err?.message || 'Не удалось проверить обновления',
     };
@@ -106,7 +118,7 @@ async function downloadAndInstallUpdate(downloadUrl, onProgress) {
     const res = await fetch(parsed.href, {
       redirect: 'follow',
       signal: AbortSignal.timeout(180000),
-      headers: { 'User-Agent': `AnixartMet/${CURRENT_BUILD_NUMBER}` },
+      headers: { 'User-Agent': `AnixartMet/${CURRENT_VERSION}` },
     });
     if (!res.ok || !res.body) {
       return { ok: false, error: `Ошибка загрузки (HTTP ${res.status})` };
@@ -168,7 +180,7 @@ function openReleasesPage() {
 
 module.exports = {
   GITHUB_REPO,
-  CURRENT_BUILD_NUMBER,
+  CURRENT_VERSION,
   CURRENT_VERSION_LABEL,
   checkForUpdates,
   downloadAndInstallUpdate,
