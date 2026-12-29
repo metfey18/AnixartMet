@@ -25,20 +25,39 @@
         flex-direction: row;
         align-items: center;
         justify-content: center;
-        height: 50px;
-        width: 100%;
-        transition: all 0.3s;
+        height: 44px;
+        width: 48px;
+        border-radius: 13px;
+        position: relative;
+        transition: background-color 0.18s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+        opacity: 0.72;
     }
 
     .left-menu-button:hover {
+        opacity: 1;
         background-color: var(--select-button-left-color);
+        transform: translateY(-1px);
     }
 
     .selected {
-        background-color: var(--select-button-left-color);
+        opacity: 1;
+        background: var(--accent-soft, rgba(255, 62, 112, 0.16));
+        box-shadow: inset 0 0 0 1px rgba(255, 62, 112, 0.28);
+    }
+
+    .selected::before {
+        content: "";
+        position: absolute;
+        left: -12px;
+        top: 10px;
+        bottom: 10px;
+        width: 3.5px;
+        border-radius: 0 4px 4px 0;
+        background: var(--accent-color, #ff3e70);
+        box-shadow: 0 0 10px rgba(255, 62, 112, 0.7);
     }
 
     .selected:hover {
-        background-color: var(--background-color);
+        background: rgba(255, 62, 112, 0.22);
     }
 </style>

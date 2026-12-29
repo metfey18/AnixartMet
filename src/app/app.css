@@ -1,5 +1,5 @@
 :root {
-  font-family: "Inter", serif;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   line-height: 1.5;
   font-weight: 400;
 
@@ -8,39 +8,47 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --watching-color: #52b628;
-  --watching-shadow-color: #58d0257e;
-  --plan-color: #9314dc;
-  --plan-shadow-color: #9314dc7e;
-  --completed-color: #4577b7;
-  --completed-shadow-color: #4577b77e;
-  --hold-on-color: #df960e;
-  --hold-on-shadow-color: #FFA5007e;
-  --dropped-color: #be1414;
-  --dropped-shadow-color: #FF00007e;
-  --good-reputation-color: #4AA424;
-  --bad-reputation-color: #bb0b0b;
-  --ban-color: #A12B2B;
-  --rate-back-color: rgb(70, 68, 65);
-  --player-timeline-progress-color: #FF0000;
-  --player-timeline-loaded-color: #5A5A5A;
-  --player-middle-button: #1a191950;
-  --player-middle-button-select: #1a1919dc;
-  --slider-button-inactive-color: #3b3b3b;
-  --slider-button-active-color: #cc2e56;
+  --accent-color: #ff3e70;
+  --accent-soft: rgba(255, 62, 112, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --watching-color: #2ecc71;
+  --watching-shadow-color: rgba(46, 204, 113, 0.42);
+  --plan-color: #a855f7;
+  --plan-shadow-color: rgba(168, 85, 247, 0.42);
+  --completed-color: #3b82f6;
+  --completed-shadow-color: rgba(59, 130, 246, 0.42);
+  --hold-on-color: #f59e0b;
+  --hold-on-shadow-color: rgba(245, 158, 11, 0.42);
+  --dropped-color: #ef4444;
+  --dropped-shadow-color: rgba(239, 68, 68, 0.42);
+  --good-reputation-color: #2ecc71;
+  --bad-reputation-color: #ef4444;
+  --ban-color: #b91c1c;
+  --rate-back-color: rgba(255, 255, 255, 0.1);
+  --player-timeline-progress-color: #ff3e70;
+  --player-timeline-loaded-color: rgba(255, 255, 255, 0.28);
+  --player-middle-button: rgba(18, 20, 28, 0.55);
+  --player-middle-button-select: rgba(18, 20, 28, 0.88);
+  --slider-button-inactive-color: #343846;
+  --slider-button-active-color: #e63462;
   --slider-button-dot-color: #ffffff;
-  --warning-color: #ddca1b;
-  --info-color: #1b8fdd;
-  --danger-color: #dd1b1b;
-  --anime-full-row-title-size: 1.25em;
-  --anime-full-row-title-weight: bold;
+  --warning-color: #eab308;
+  --info-color: #38bdf8;
+  --danger-color: #ef4444;
+  --anime-full-row-title-size: 1.22em;
+  --anime-full-row-title-weight: 700;
 
   --anime-full-row-epCount-size: 0.875em;
-  --anime-full-row-epCount-weight: bold;
+  --anime-full-row-epCount-weight: 600;
 
   --anime-full-row-description-size: 0.875em;
-  --anime-full-row-description-weight: 500;
-  --anime-full-row-description-line-height: 1.5em;
+  --anime-full-row-description-weight: 400;
+  --anime-full-row-description-line-height: 1.55em;
+}
+
+::selection {
+  background: rgba(255, 62, 112, 0.35);
+  color: #ffffff;
 }
 
 :focus {
@@ -48,7 +56,7 @@
 }
 
 .disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   pointer-events: none;
 }
 
@@ -57,7 +65,7 @@ button {
   border: none;
   background-color: transparent;
   position: relative;
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
   color: var(--main-text-color);
 }
 
@@ -70,37 +78,39 @@ body {
 }
 
 .dark-theme {
-  --background-color: #121212;
-  --alt-background-color: #1a1919;
-  --skeleton-background-color: #1c1b1b;
-  --skeleton-animation-color: #2f2c2c;
-  --select-button-left-color: #111111;
-  --click-on-button-player-color: #0f0f0f;
-  --comment-spoiler-color: #0f0f0f7c;
-  --select-button-color: #202020;
-  --alt-gray-background-color: #2C2828;
-  --main-text-color: rgb(216 213 208);
-  --secondary-text-color: rgb(175 168 158);
-  --third-text-color: rgb(161, 155, 146);
-  --gray-btn: #6A6A6A;
-  --settings-dropdown-selected-color: rgb(49, 48, 45);
+  --background-color: #0e0f14;
+  --alt-background-color: #151720;
+  --skeleton-background-color: #1a1d28;
+  --skeleton-animation-color: #272b3a;
+  --select-button-left-color: rgba(255, 255, 255, 0.08);
+  --click-on-button-player-color: #0c0d12;
+  --comment-spoiler-color: rgba(12, 13, 18, 0.65);
+  --select-button-color: #212430;
+  --alt-gray-background-color: #262936;
+  --main-text-color: #f0f2f7;
+  --secondary-text-color: #b4bac8;
+  --third-text-color: #8c93a5;
+  --gray-btn: #52586a;
+  --settings-dropdown-selected-color: #2a2e3d;
   color: var(--main-text-color);
 }
 
 .light-theme {
-  --background-color: #ffffff;
-  --alt-background-color: #f9f9f9;
-  --skeleton-background-color: #f0f0f0;
-  --skeleton-animation-color: #e0e0e0;
-  --select-button-left-color: rgba(0, 0, 0, 0.05);
-  --click-on-button-player-color: #ededed;
-  --comment-spoiler-color: rgba(0, 0, 0, 0.05);
-  --select-button-color: #33333380;
-  --main-text-color: #1f1f1f;
-  --secondary-text-color: #4d4d4d;
-  --third-text-color: #7a7a7a;
-  --gray-btn: #c0c0c0;
-  --settings-dropdown-selected-color: rgb(196, 193, 187);
+  --border-subtle: rgba(0, 0, 0, 0.08);
+  --background-color: #f6f7fb;
+  --alt-background-color: #eceef5;
+  --skeleton-background-color: #e4e7f0;
+  --skeleton-animation-color: #d5d9e6;
+  --select-button-left-color: rgba(15, 23, 42, 0.07);
+  --click-on-button-player-color: #e2e5ee;
+  --comment-spoiler-color: rgba(15, 23, 42, 0.06);
+  --select-button-color: rgba(15, 23, 42, 0.14);
+  --alt-gray-background-color: #d8dce8;
+  --main-text-color: #151822;
+  --secondary-text-color: #41485c;
+  --third-text-color: #6b7288;
+  --gray-btn: #a9b1c6;
+  --settings-dropdown-selected-color: #d8dcea;
   color: var(--main-text-color);
 }
 

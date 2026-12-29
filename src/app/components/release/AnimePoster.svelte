@@ -168,16 +168,21 @@
 
     .anime-poster-text {
         position: absolute;
-        bottom: 0;
+        bottom: 8px;
+        left: 6px;
+        right: 6px;
         z-index: calc(var(--z-index) + 1);
         justify-content: center;
         align-items: center;
         background-color: var(--color);
-        width: 100%;
-        height: 25px;
-        margin-bottom: 6px;
-        border-radius: 60px;
-        color: var(--main-text-color);
+        height: 24px;
+        border-radius: 999px;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
     }
 
     .anime-poster-shadow {

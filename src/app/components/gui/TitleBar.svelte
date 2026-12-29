@@ -37,7 +37,7 @@
             />
         </svg>
     </div>
-    <div class="title-bar-text unselectable">AnixartMet <sup>β</sup></div>
+    <div class="title-bar-text unselectable"></div>
     <button
         class="title-bar-minimize button-title-bar"
         aria-label="Свернуть"
@@ -100,9 +100,12 @@
         display: flex;
         z-index: 9999;
         justify-content: space-between;
-        background-color: var(--background-color);
+        background-color: var(--alt-background-color);
+        border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
         color: var(--main-text-color);
         font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
         text-align: center;
         -webkit-app-region: drag;
         height: 22px;
@@ -113,6 +116,9 @@
     .title-bar-back {
         width: 55px;
         align-items: center;
+        border-radius: 0 0 8px 0;
+        cursor: pointer;
+        transition: opacity 0.2s ease, background-color 0.16s ease;
     }
 
     .title-bar-back svg {
@@ -121,24 +127,31 @@
     }
 
     .title-bar-text {
-        margin-top: 5px;
-        margin-bottom: 5px;
+        margin-top: 4px;
+        margin-bottom: 4px;
         margin-right: auto;
         margin-left: auto;
         -webkit-app-region: drag;
+        opacity: 0.9;
     }
 
     .button-title-bar:hover {
-        background-color: #1b1b1b;
+        background-color: rgba(255, 255, 255, 0.09);
+    }
+
+    .title-bar-close:hover {
+        background-color: #e81123 !important;
+        color: #ffffff !important;
     }
 
     .button-title-bar {
         -webkit-app-region: no-drag;
         height: 22px;
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 11px;
+        padding-right: 11px;
         display: flex;
         align-items: center;
-        color: var(--main-text-color)
+        color: var(--main-text-color);
+        transition: background-color 0.14s ease, color 0.14s ease;
     }
 </style>

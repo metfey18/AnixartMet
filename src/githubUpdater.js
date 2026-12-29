@@ -5,8 +5,8 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 const GITHUB_REPO = 'metfey18/AnixartMet';
-const CURRENT_BUILD_NUMBER = 32;
-const CURRENT_VERSION_LABEL = '0.0.1-beta.8 (AnixartMet r32)';
+const CURRENT_BUILD_NUMBER = 34;
+const CURRENT_VERSION_LABEL = '0.0.1-beta.8 (AnixartMet r34)';
 
 function parseBuildNumber(tag) {
   if (typeof tag !== 'string') return 0;
@@ -16,10 +16,12 @@ function parseBuildNumber(tag) {
 
 async function checkForUpdates() {
   try {
-    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10`, {
       signal: AbortSignal.timeout(10000),
+      cache: 'no-store',
       headers: {
         'Accept': 'application/vnd.github+json',
+        'Cache-Control': 'no-cache',
         'User-Agent': `AnixartMet/${CURRENT_BUILD_NUMBER}`,
       },
     });
@@ -32,14 +34,35 @@ async function checkForUpdates() {
       };
     }
 
-    const release = await res.json();
-    const latestTag = String(release.tag_name || '');
-    const latestBuild = parseBuildNumber(latestTag);
-    const asset = Array.isArray(release.assets)
-      ? release.assets.find((a) => /^AnixartMet-Setup.*\.exe$/i.test(String(a.name || '')))
-      : null;
+    const releases = await res.json();
+    const candidates = (Array.isArray(releases) ? releases : [])
+      .filter((r) => r && !r.draft)
+      .map((r) => {
+        const asset = Array.isArray(r.assets)
+          ? r.assets.find((a) => /^AnixartMet-Setup.*\.exe$/i.test(String(a.name || '')))
+          : null;
+        return {
+          release: r,
+          asset,
+          build: parseBuildNumber(String(r.tag_name || '')),
+        };
+      })
+      .filter((item) => item.build > 0 && item.asset?.browser_download_url)
+      .sort((a, b) => b.build - a.build);
 
-    const hasUpdate = latestBuild > CURRENT_BUILD_NUMBER && Boolean(asset?.browser_download_url);
+    const best = candidates[0];
+    if (!best) {
+      return {
+        ok: true,
+        hasUpdate: false,
+        currentBuild: CURRENT_BUILD_NUMBER,
+        currentVersion: CURRENT_VERSION_LABEL,
+      };
+    }
+
+    const { release, asset, build: latestBuild } = best;
+    const latestTag = String(release.tag_name || '');
+    const hasUpdate = latestBuild > CURRENT_BUILD_NUMBER;
     return {
       ok: true,
       hasUpdate,
@@ -50,9 +73,9 @@ async function checkForUpdates() {
       latestName: String(release.name || latestTag),
       notes: String(release.body || ''),
       releaseUrl: String(release.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`),
-      downloadUrl: asset?.browser_download_url || '',
-      assetName: asset?.name || 'AnixartMet-Setup.exe',
-      assetSize: Number(asset?.size || 0),
+      downloadUrl: asset.browser_download_url,
+      assetName: asset.name || 'AnixartMet-Setup.exe',
+      assetSize: Number(asset.size || 0),
     };
   } catch (err) {
     return {

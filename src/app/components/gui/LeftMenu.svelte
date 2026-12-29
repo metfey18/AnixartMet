@@ -212,6 +212,7 @@
         flex-direction: column;
         height: 100%;
         background-color: var(--alt-background-color);
+        border-right: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
         align-items: center;
         overflow: hidden;
         z-index: 10;
@@ -222,36 +223,41 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        margin-top: 20px;
+        gap: 4px;
+        margin-top: 16px;
     }
 
     .bottom-menu-content {
         display: flex;
         flex-direction: column;
         align-items: center;
+        gap: 4px;
         margin-top: auto;
         width: 100%;
-        margin-bottom: 20px;
+        margin-bottom: 16px;
     }
 
     .menu-hidden {
-        width: 75px;
-        min-width: 75px;
+        width: 72px;
+        min-width: 72px;
     }
 
     .wt-menu-wrap {
         position: relative;
         width: 100%;
+        display: flex;
+        justify-content: center;
     }
 
     .wt-live-dot {
         position: absolute;
-        top: 12px;
-        right: 20px;
+        top: 8px;
+        right: 14px;
         width: 8px;
         height: 8px;
         border-radius: 50%;
-        background: #52b628;
+        background: #2ecc71;
+        box-shadow: 0 0 8px rgba(46, 204, 113, 0.85);
         pointer-events: none;
     }
 </style>

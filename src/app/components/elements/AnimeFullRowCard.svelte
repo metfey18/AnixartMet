@@ -43,26 +43,25 @@
 
 <style>
     anime-full-row-card {
-        margin-left: 14px;
-        margin-bottom: 12px;
-        margin-top: 12px;
-        margin-right: 14px;
-        padding: 12px 16px;
-        border-radius: 18px;
-        border: 1px solid transparent;
-        transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-                    background-color 0.24s ease,
-                    border-color 0.24s ease,
-                    box-shadow 0.26s ease;
+        margin: 8px 18px;
+        padding: 14px 18px;
+        border-radius: 20px;
+        border: 1px solid rgba(255, 255, 255, 0.04);
+        background-color: rgba(255, 255, 255, 0.018);
+        align-items: flex-start;
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                    background-color 0.22s ease,
+                    border-color 0.22s ease,
+                    box-shadow 0.24s ease;
     }
 
     anime-full-row-card:hover {
         cursor: pointer;
-        transform: translateY(-4px);
+        transform: translateY(-3px);
         background-color: rgba(255, 255, 255, 0.055);
-        border-color: rgba(200, 225, 255, 0.22);
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32),
-                    0 0 18px rgba(170, 215, 255, 0.14);
+        border-color: rgba(255, 110, 148, 0.3);
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38),
+                    0 0 20px rgba(255, 62, 112, 0.12);
     }
 
     anime-full-row-card:hover :global(.anime-poster img) {
@@ -82,24 +81,28 @@
         font-size: var(--anime-full-row-title-size);
         font-weight: var(--anime-full-row-title-weight);
         color: var(--main-text-color);
-        margin-bottom: 5px;
+        letter-spacing: -0.015em;
+        line-height: 1.28;
+        margin-bottom: 6px;
+        transition: color 0.18s ease;
     }
 
     .anime-item-epCount {
         font-size: var(--anime-full-row-epCount-size);
-        color: var(--third-text-color);
+        color: var(--secondary-text-color);
         font-weight: var(--anime-full-row-epCount-weight);
         margin-bottom: 10px;
         align-items: center;
     }
 
     :global(.dot) {
-        margin-left: 5px;
-        margin-right: 5px;
+        margin-left: 6px;
+        margin-right: 6px;
     }
 
     .full-row-anime-poster {
-        margin-right: 25px;
+        margin-right: 24px;
+        flex-shrink: 0;
     }
 
     .anime-item-description {
@@ -107,5 +110,10 @@
         color: var(--third-text-color);
         line-height: var(--anime-full-row-description-line-height);
         font-weight: var(--anime-full-row-description-weight);
+        display: -webkit-box;
+        -webkit-line-clamp: 4;
+        line-clamp: 4;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
     }
 </style>

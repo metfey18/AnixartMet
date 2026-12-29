@@ -53,21 +53,30 @@
 
     let firstRun;
     let availableUpdate = null;
+    let updateDismissed = false;
     let updateDownloading = false;
     let updatePercent = 0;
+    let updateError = "";
 
-    setTimeout(async () => {
+    async function checkGitHubUpdate() {
         try {
             const res = await window.updater?.check();
             if (res?.ok && res.hasUpdate) {
+                if (!availableUpdate || res.latestBuild > availableUpdate.latestBuild) {
+                    updateDismissed = false;
+                }
                 availableUpdate = res;
             }
         } catch {}
-    }, 6000);
+    }
+
+    setTimeout(checkGitHubUpdate, 3000);
+    const updateCheckInterval = setInterval(checkGitHubUpdate, 30 * 60 * 1000);
 
     async function runBannerUpdate() {
         if (!availableUpdate?.downloadUrl || updateDownloading) return;
         updateDownloading = true;
+        updateError = "";
         updatePercent = 0;
         const unsub = window.updater?.onProgress?.((p) => {
             updatePercent = p?.percent ?? 0;
@@ -75,9 +84,11 @@
         try {
             const res = await window.updater?.downloadAndInstall(availableUpdate.downloadUrl);
             if (!res?.ok) {
+                updateError = res?.error || "Ошибка загрузки";
                 updateDownloading = false;
             }
-        } catch {
+        } catch (err) {
+            updateError = err?.message || "Ошибка загрузки";
             updateDownloading = false;
         } finally {
             unsub?.();
@@ -473,23 +484,32 @@
             </div>
         {/key}
     </div>
-    {#if availableUpdate}
-        <div class="update-toast flex-column" role="status">
-            <div class="update-toast-title">Доступно обновление {availableUpdate.latestName}</div>
+    {#if availableUpdate && !updateDismissed && !isFullscreen}
+        <div class="update-toast flex-row" role="status">
+            <span class="update-toast-dot" aria-hidden="true"></span>
             {#if updateDownloading}
-                <div class="update-toast-bar">
-                    <div class="update-toast-fill" style="width: {updatePercent}%"></div>
+                <div class="update-toast-progress-wrap flex-column">
+                    <span class="update-toast-title">Обновление: {updatePercent}%</span>
+                    <div class="update-toast-bar">
+                        <div class="update-toast-fill" style="width: {updatePercent}%"></div>
+                    </div>
                 </div>
-                <span class="update-toast-sub">Скачивание: {updatePercent}%</span>
             {:else}
-                <div class="update-toast-actions flex-row">
-                    <button type="button" class="update-toast-btn primary" on:click={runBannerUpdate}>
-                        Обновить
-                    </button>
-                    <button type="button" class="update-toast-btn" on:click={() => (availableUpdate = null)}>
-                        Позже
-                    </button>
-                </div>
+                <span class="update-toast-title">
+                    {updateError ? updateError : `Доступно обновление (r${availableUpdate.latestBuild})`}
+                </span>
+                <button type="button" class="update-toast-btn primary" on:click={runBannerUpdate}>
+                    Обновить
+                </button>
+                <button
+                    type="button"
+                    class="update-toast-close"
+                    title="Скрыть"
+                    aria-label="Скрыть"
+                    on:click={() => (updateDismissed = true)}
+                >
+                    ×
+                </button>
             {/if}
         </div>
     {/if}
@@ -498,65 +518,106 @@
 <style>
     .update-toast {
         position: fixed;
-        right: 22px;
-        bottom: 22px;
+        right: 18px;
+        bottom: 18px;
         z-index: 9500;
+        align-items: center;
         gap: 10px;
-        min-width: 260px;
-        padding: 14px 16px;
-        border-radius: 14px;
-        background: rgba(20, 20, 26, 0.96);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        padding: 8px 10px 8px 14px;
+        border-radius: 999px;
+        background: rgba(20, 20, 26, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
         color: #f4f2ee;
+        animation: updatePillIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes updatePillIn {
+        from {
+            opacity: 0;
+            transform: translateY(10px) scale(0.96);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    .update-toast-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #4ee68c;
+        box-shadow: 0 0 8px rgba(78, 230, 140, 0.8);
+        flex-shrink: 0;
     }
 
     .update-toast-title {
-        font-size: 13.5px;
-        font-weight: 700;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
     }
 
-    .update-toast-sub {
-        font-size: 12px;
-        color: rgba(244, 242, 238, 0.72);
-    }
-
-    .update-toast-actions {
-        gap: 8px;
+    .update-toast-progress-wrap {
+        gap: 4px;
+        min-width: 170px;
+        padding-right: 6px;
     }
 
     .update-toast-btn {
-        padding: 6px 14px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: rgba(255, 255, 255, 0.08);
+        padding: 5px 13px;
+        border-radius: 999px;
+        border: none;
+        background: rgba(255, 255, 255, 0.1);
         color: #f4f2ee;
         font-size: 12.5px;
-        font-weight: 600;
+        font-weight: 700;
         cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease, transform 0.12s ease;
     }
 
     .update-toast-btn.primary {
         background: #cc2e56;
-        border-color: transparent;
         color: #fff;
     }
 
     .update-toast-btn.primary:hover {
         background: #e03763;
+        transform: scale(1.03);
+    }
+
+    .update-toast-close {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        color: rgba(244, 242, 238, 0.65);
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .update-toast-close:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
     }
 
     .update-toast-bar {
         width: 100%;
-        height: 6px;
+        height: 5px;
         border-radius: 99px;
-        background: rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.14);
         overflow: hidden;
     }
 
     .update-toast-fill {
         height: 100%;
-        background: #cc2e56;
+        background: #4ee68c;
         transition: width 0.15s ease;
     }
 
@@ -688,26 +749,30 @@
     }
 
     :global(::-webkit-scrollbar) {
-        width: 10px;
-        height: 17px;
+        width: 8px;
+        height: 8px;
     }
 
     /* Track */
     :global(::-webkit-scrollbar-track) {
-        background-color: var(--alt-background-color);
-        border-radius: 10px;
-        opacity: 0.01;
+        background-color: transparent;
     }
 
     /* Handle */
     :global(::-webkit-scrollbar-thumb) {
-        background: #828282;
-        border-radius: 10px;
-        box-shadow: inset 0 0 6px var(--scroll-bar-handle-bg-color);
-        -webkit-box-shadow: inset 0 0 6px var(--scroll-bar-handle-bg-color);
+        background: rgba(255, 255, 255, 0.16);
+        border-radius: 999px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+    }
+
+    :global(::-webkit-scrollbar-thumb:hover) {
+        background: rgba(255, 62, 112, 0.55);
+        background-clip: content-box;
     }
 
     :global(::-webkit-scrollbar-thumb:window-inactive) {
-        background: var(--scroll-bar-track-bg-color);
+        background: rgba(255, 255, 255, 0.08);
+        background-clip: content-box;
     }
 </style>
