@@ -2,6 +2,8 @@
     import { createEventDispatcher, onMount, onDestroy } from "svelte";
     import CloseIcon from "../../icons/close.svg";
     import Icon from "../elements/Icon.svelte";
+    import AvatarFrame from "../profile/AvatarFrame.svelte";
+    import { selectedAvatarFrame } from "../../avatarFrames.js";
     import RandomAnimeModal from "../discover/RandomAnimeModal.svelte";
     import {
         watchTogetherStore,
@@ -29,8 +31,9 @@
     let tab = "host"; // "host" | "join"
     let roomTab = "chat"; // "chat" | "suggestions" | "friends"
     let nickname = localStorage.getItem(NICK_KEY) || "";
-    let selfAvatar = "";
-    let selfProfileId = null;
+    let selfLogin = "";
+    let selfAvatar = window.anixSession?.avatar || "";
+    let selfProfileId = window.anixSession?.id ?? null;
     let friendsList = [];
     let friendsLoading = false;
     let port = localStorage.getItem(PORT_KEY) || "48123";
@@ -57,12 +60,43 @@
     let tunnelBusy = false;
 
     $: wt = $watchTogetherStore;
+    $: effectiveSelfFrame = $selectedAvatarFrame || "none";
+    $: effectiveSelfAvatar = selfAvatar || window.anixSession?.avatar || "";
     $: sortedSuggestions = [...(wt.suggestions || [])].sort(
         (a, b) => (b.votes?.length || 0) - (a.votes?.length || 0) || (b.addedAt || 0) - (a.addedAt || 0)
     );
     $: bufferingText = wt.buffering?.length
         ? `${wt.buffering.map((b) => b.name).join(", ")} буферизует...`
         : "";
+
+    function getParticipantFrame(p) {
+        if (!p) return "none";
+        if (p.id === wt.selfId) return effectiveSelfFrame;
+        return p.frame || "none";
+    }
+
+    function getParticipantAvatar(p) {
+        if (!p) return "";
+        if (p.id === wt.selfId) return p.avatar || effectiveSelfAvatar;
+        return p.avatar || "";
+    }
+
+    function getMessageMeta(msg) {
+        const p = (wt.participants || []).find((u) => u.id === msg.senderId);
+        const avatar = msg.senderId === wt.selfId
+            ? (effectiveSelfAvatar || p?.avatar || msg.senderAvatar || "")
+            : (p?.avatar || msg.senderAvatar || "");
+        const frame = msg.senderId === wt.selfId
+            ? effectiveSelfFrame
+            : (p?.frame || msg.senderFrame || "none");
+        return { avatar, frame, profileId: p?.profileId ?? null };
+    }
+
+    function openProfileIfKnown(profileId) {
+        if (!profileId || !window.updateViewportComponent) return;
+        window.updateViewportComponent(9, profileId);
+        close();
+    }
 
     function isNearBottom(el) {
         if (!el) return true;
@@ -180,13 +214,14 @@
         localError = null;
         busy = true;
         try {
-            const name = nickname.trim() || "Хост";
+            const name = nickname.trim() || selfLogin || "Хост";
             localStorage.setItem(NICK_KEY, name);
             localStorage.setItem(PORT_KEY, String(port || 48123));
             await hostWatchTogetherRoom({
                 name,
                 port: Number(port || 48123),
-                avatar: selfAvatar,
+                avatar: effectiveSelfAvatar,
+                frame: effectiveSelfFrame,
                 profileId: selfProfileId,
             });
             loadFriends();
@@ -204,14 +239,15 @@
         localError = null;
         busy = true;
         try {
-            const name = nickname.trim() || "Гость";
+            const name = nickname.trim() || selfLogin || "Гость";
             localStorage.setItem(NICK_KEY, name);
             localStorage.setItem(ADDR_KEY, joinAddress.trim());
             await joinWatchTogetherRoom({
                 address: joinAddress.trim(),
                 roomCode: joinCode.trim(),
                 name,
-                avatar: selfAvatar,
+                avatar: effectiveSelfAvatar,
+                frame: effectiveSelfFrame,
                 profileId: selfProfileId,
             });
             loadFriends();
@@ -381,8 +417,9 @@
             selfProfileId = window.anixSession.id;
             try {
                 const res = await window.anixApi.profile.get(window.anixSession.id);
-                if (res?.profile?.login && !nickname) {
-                    nickname = res.profile.login;
+                if (res?.profile?.login) {
+                    selfLogin = res.profile.login;
+                    if (!nickname) nickname = res.profile.login;
                 }
                 if (res?.profile?.avatar) {
                     selfAvatar = res.profile.avatar;
@@ -411,23 +448,38 @@
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <div class="wt-backdrop" onclick={close}>
         <div class="wt-modal flex-column" class:wt-modal-active={wt.active} onclick={(e) => e.stopPropagation()}>
+            <div class="wt-glow-top"></div>
+
             <div class="wt-header flex-row">
-                <div class="wt-header-left flex-column">
-                    <span class="wt-title">Совместный просмотр</span>
-                    {#if wt.active}
-                        <span class="wt-subtitle">
-                            <span class="wt-dot-online"></span>
-                            {wt.mode === "host" ? "Вы хост" : "Подключено"} · Комната {wt.roomCode}
-                            {#if wt.mode === "guest" && wt.rttMs !== null}
-                                <span class="wt-rtt-chip">{wt.rttMs} мс</span>
-                            {/if}
-                        </span>
-                    {:else}
-                        <span class="wt-subtitle">Смотрите аниме синхронно с друзьями</span>
-                    {/if}
+                <div class="wt-header-brand flex-row">
+                    <div class="wt-brand-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                            <rect x="2.5" y="4.5" width="19" height="13" rx="3" stroke="currentColor" stroke-width="1.8" />
+                            <path d="M10 8.5L15 11L10 13.5V8.5Z" fill="currentColor" />
+                            <path d="M8 20H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                        </svg>
+                    </div>
+                    <div class="wt-header-left flex-column">
+                        <span class="wt-title">Совместный просмотр</span>
+                        {#if wt.active}
+                            <span class="wt-subtitle">
+                                <span class="wt-status-pill">
+                                    <span class="wt-dot-online"></span>
+                                    {wt.mode === "host" ? "Вы хост" : "Подключено"}
+                                </span>
+                                <span class="wt-sub-sep">·</span>
+                                <span class="wt-sub-code">#{wt.roomCode}</span>
+                                {#if wt.mode === "guest" && wt.rttMs !== null}
+                                    <span class="wt-rtt-chip">{wt.rttMs} мс</span>
+                                {/if}
+                            </span>
+                        {:else}
+                            <span class="wt-subtitle">Смотрите аниме синхронно с друзьями</span>
+                        {/if}
+                    </div>
                 </div>
                 <button class="wt-close-btn" onclick={close} aria-label="Закрыть">
-                    <Icon src={CloseIcon} varColor="--main-text-color" size={{ width: 16, height: 16 }} />
+                    <Icon src={CloseIcon} varColor="--main-text-color" size={{ width: 15, height: 15 }} />
                 </button>
             </div>
 
@@ -442,27 +494,27 @@
             {#if wt.active}
                 <div class="wt-active-grid">
                     <div class="wt-sidebar flex-column">
-                        <div class="wt-card flex-column">
+                        <div class="wt-card wt-code-card flex-column">
                             <span class="wt-label">Код комнаты</span>
                             <div class="wt-copy-row flex-row">
                                 <span class="wt-code">{wt.roomCode}</span>
                                 <button
-                                    class="wt-mini-btn"
+                                    class="wt-mini-btn wt-accent-soft"
                                     onclick={() => copyValue(wt.roomCode, "code")}
                                 >
-                                    {copiedText === "code" ? "Скопировано" : "Копировать"}
+                                    {copiedText === "code" ? "✓ Готово" : "Копировать"}
                                 </button>
                             </div>
                         </div>
 
                         {#if wt.mode === "host"}
                             <div class="wt-card wt-tunnel-card flex-column">
-                                <span class="wt-label">🌐 Временный сервер (интернет)</span>
+                                <span class="wt-label">🌐 Временный сервер</span>
                                 {#if wt.tunnel?.status === "ready" && wt.tunnel?.url}
                                     <div class="wt-addr-row flex-row">
                                         <div class="flex-column wt-addr-info">
                                             <span class="wt-addr-val wt-tunnel-ok">{wt.tunnel.url}</span>
-                                            <span class="wt-addr-label">Работает без VPN · закроется сам</span>
+                                            <span class="wt-addr-label">Без VPN · закроется сам</span>
                                         </div>
                                         <button
                                             class="wt-mini-btn wt-add-btn"
@@ -472,7 +524,7 @@
                                         </button>
                                     </div>
                                     <button class="wt-mini-btn" disabled={tunnelBusy} onclick={onStopTunnel}>
-                                        Выключить временный сервер
+                                        Выключить сервер
                                     </button>
                                 {:else if wt.tunnel?.status === "downloading"}
                                     <span class="wt-hint">
@@ -485,7 +537,7 @@
                                         <span class="wt-tunnel-err">{wt.tunnel.error}</span>
                                     {:else}
                                         <span class="wt-hint">
-                                            Создаст временный публичный адрес (Cloudflare Tunnel), чтобы друзья подключились без VPN.
+                                            Публичный адрес (Cloudflare Tunnel), чтобы друзья подключились без VPN.
                                         </span>
                                     {/if}
                                     <button
@@ -493,23 +545,23 @@
                                         disabled={tunnelBusy}
                                         onclick={onStartTunnel}
                                     >
-                                        {wt.tunnel?.status === "error" ? "Повторить запуск" : "Поднять временный сервер"}
+                                        {wt.tunnel?.status === "error" ? "Повторить запуск" : "Поднять сервер"}
                                     </button>
                                 {/if}
                             </div>
 
                             <div class="wt-card flex-column">
-                                <span class="wt-label">Локальные / VPN адреса (порт {wt.port})</span>
+                                <span class="wt-label">Адреса (порт {wt.port})</span>
                                 {#if (wt.addresses?.length ? wt.addresses : detectedAddresses).length > 0}
                                     {#each wt.addresses?.length ? wt.addresses : detectedAddresses as addr}
-                                        <div class="wt-addr-row flex-row">
+                                        <div class="wt-addr-pill flex-row">
                                             <div class="flex-column wt-addr-info">
                                                 <span class="wt-addr-val">{addr.address}:{wt.port}</span>
                                                 <span class="wt-addr-label">{addr.label}</span>
                                             </div>
                                             <button
                                                 class="wt-mini-btn"
-                                                title="Скопировать приглашение одной строкой (IP:PORT#КОД)"
+                                                title="Скопировать приглашение (IP:PORT#КОД)"
                                                 onclick={() =>
                                                     copyValue(getInviteString(addr.address), addr.address)}
                                             >
@@ -518,29 +570,54 @@
                                         </div>
                                     {/each}
                                 {:else}
-                                    <span class="wt-hint">Не удалось определить IP-адрес автоматически.</span>
+                                    <span class="wt-hint">Не удалось определить IP автоматически.</span>
                                 {/if}
-                                <span class="wt-hint">
-                                    Используйте Radmin VPN, Tailscale, ZeroTier или туннель (cloudflared).
-                                </span>
                             </div>
                         {/if}
 
                         <div class="wt-card flex-column">
-                            <span class="wt-label">Участники ({wt.participants.length})</span>
+                            <div class="wt-card-head flex-row">
+                                <span class="wt-label">Участники</span>
+                                <span class="wt-count-chip">{wt.participants.length}</span>
+                            </div>
                             <div class="wt-participants flex-column">
                                 {#each wt.participants as p (p.id)}
-                                    <div class="wt-participant flex-row">
-                                        <span class="wt-p-name">
-                                            {#if p.avatar}
-                                                <img src={p.avatar} alt="" class="wt-p-avatar" />
+                                    {@const pAvatar = getParticipantAvatar(p)}
+                                    {@const pFrame = getParticipantFrame(p)}
+                                    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+                                    <div
+                                        class="wt-participant flex-row"
+                                        class:wt-participant-link={Boolean(p.profileId)}
+                                        onclick={() => openProfileIfKnown(p.profileId)}
+                                        title={p.profileId ? `Открыть профиль ${p.name}` : p.name}
+                                    >
+                                        <div class="wt-av-wrap wt-av-38">
+                                            {#if pAvatar}
+                                                <img src={pAvatar} alt={p.name} class="wt-av-img" />
                                             {:else}
-                                                <span class="wt-p-avatar-ph">{(p.name || "?")[0].toUpperCase()}</span>
+                                                <span class="wt-av-ph">{(p.name || "?")[0].toUpperCase()}</span>
                                             {/if}
-                                            <span class="wt-p-text">{p.name}{#if p.id === wt.selfId} <span class="wt-muted">(вы)</span>{/if}</span>
-                                        </span>
+                                            <AvatarFrame frameId={pFrame} />
+                                        </div>
+                                        <div class="wt-p-meta flex-column">
+                                            <span class="wt-p-name">
+                                                <span class="wt-p-text">{p.name}</span>
+                                                {#if p.id === wt.selfId}
+                                                    <span class="wt-you-tag">вы</span>
+                                                {/if}
+                                            </span>
+                                            <span class="wt-p-sub">
+                                                {#if p.isHost}
+                                                    Хост комнаты
+                                                {:else if p.profileId}
+                                                    Anixart аккаунт
+                                                {:else}
+                                                    Участник
+                                                {/if}
+                                            </span>
+                                        </div>
                                         {#if p.isHost}
-                                            <span class="wt-badge">Хост</span>
+                                            <span class="wt-badge">★</span>
                                         {/if}
                                     </div>
                                 {/each}
@@ -571,7 +648,7 @@
                     </div>
 
                     <div class="wt-right-col flex-column">
-                        <div class="wt-tabs flex-row wt-room-tabs">
+                        <div class="wt-tabs wt-room-tabs flex-row">
                             <button
                                 class="wt-tab wt-tab-sm"
                                 class:wt-tab-active={roomTab === "chat"}
@@ -609,20 +686,24 @@
                                         {#if msg.type === "system"}
                                             <div class="wt-msg-system">{msg.text}</div>
                                         {:else}
-                                            <div
-                                                class="wt-msg flex-column"
-                                                class:wt-msg-self={msg.senderId === wt.selfId}
-                                            >
-                                                <div class="wt-msg-meta flex-row">
-                                                    <span class="wt-msg-sender">
-                                                        {#if msg.senderAvatar}
-                                                            <img src={msg.senderAvatar} alt="" class="wt-msg-avatar" />
-                                                        {/if}
-                                                        {msg.senderName}
-                                                    </span>
-                                                    <span class="wt-msg-time">{formatTime(msg.timestamp)}</span>
+                                            {@const meta = getMessageMeta(msg)}
+                                            {@const isSelf = msg.senderId === wt.selfId}
+                                            <div class="wt-msg-row flex-row" class:wt-msg-row-self={isSelf}>
+                                                <div class="wt-av-wrap wt-av-32">
+                                                    {#if meta.avatar}
+                                                        <img src={meta.avatar} alt={msg.senderName} class="wt-av-img" />
+                                                    {:else}
+                                                        <span class="wt-av-ph wt-av-ph-sm">{(msg.senderName || "?")[0].toUpperCase()}</span>
+                                                    {/if}
+                                                    <AvatarFrame frameId={meta.frame} />
                                                 </div>
-                                                <span class="wt-msg-text">{msg.text}</span>
+                                                <div class="wt-msg flex-column" class:wt-msg-self={isSelf}>
+                                                    <div class="wt-msg-meta flex-row">
+                                                        <span class="wt-msg-sender">{msg.senderName}</span>
+                                                        <span class="wt-msg-time">{formatTime(msg.timestamp)}</span>
+                                                    </div>
+                                                    <span class="wt-msg-text">{msg.text}</span>
+                                                </div>
                                             </div>
                                         {/if}
                                     {/each}
@@ -769,7 +850,7 @@
                         {:else}
                             <div class="wt-suggest-panel flex-column">
                                 <span class="wt-hint">
-                                    Отправьте другу строку приглашения (формат <b>IP:PORT#КОД</b>) — при вставке в поле адреса код подставится сам. API Anixart не поддерживает отправку личных сообщений в официальное приложение.
+                                    Отправьте другу строку приглашения (<b>IP:PORT#КОД</b>) — при вставке в поле адреса код подставится сам.
                                 </span>
                                 <div class="wt-suggest-list flex-column">
                                     {#if !window.anixSession}
@@ -780,15 +861,24 @@
                                         <div class="wt-suggest-empty">Список друзей пуст.</div>
                                     {:else}
                                         {#each friendsList as friend (friend.id)}
-                                            {@const inRoom = wt.participants.some((p) => p.profileId === friend.id)}
+                                            {@const roomPeer = wt.participants.find((p) => p.profileId === friend.id)}
+                                            {@const inRoom = Boolean(roomPeer)}
                                             {@const primaryAddr = (wt.addresses?.length ? wt.addresses : detectedAddresses)[0]?.address}
                                             {@const friendInvite = wt.tunnel?.url ? getTunnelInvite() : (primaryAddr ? getInviteString(primaryAddr) : "")}
-                                            <div class="wt-suggest-card flex-row">
-                                                {#if friend.avatar}
-                                                    <img class="wt-friend-avatar" src={friend.avatar} alt={friend.login} />
-                                                {:else}
-                                                    <span class="wt-p-avatar-ph">{(friend.login || "?")[0].toUpperCase()}</span>
-                                                {/if}
+                                            <div class="wt-suggest-card wt-friend-card flex-row">
+                                                <div class="wt-av-wrap wt-av-40">
+                                                    {#if friend.avatar}
+                                                        <img class="wt-av-img" src={friend.avatar} alt={friend.login} />
+                                                    {:else}
+                                                        <span class="wt-av-ph">{(friend.login || "?")[0].toUpperCase()}</span>
+                                                    {/if}
+                                                    {#if inRoom}
+                                                        <AvatarFrame frameId={getParticipantFrame(roomPeer)} />
+                                                    {/if}
+                                                    {#if friend.is_online || inRoom}
+                                                        <span class="wt-friend-dot" class:wt-dot-inroom={inRoom}></span>
+                                                    {/if}
+                                                </div>
                                                 <div class="flex-column wt-s-info">
                                                     <span class="wt-s-title">{friend.login}</span>
                                                     <span class="wt-addr-label">
@@ -822,6 +912,37 @@
                 </div>
             {:else}
                 <div class="wt-setup flex-column">
+                    <!-- Account Identity Card with live avatar, frame & nickname -->
+                    <div class="wt-identity-card flex-row">
+                        <div class="wt-av-wrap wt-av-58">
+                            {#if effectiveSelfAvatar}
+                                <img src={effectiveSelfAvatar} alt={nickname || selfLogin || "Аватар"} class="wt-av-img" />
+                            {:else}
+                                <span class="wt-av-ph wt-av-ph-lg">{(nickname || selfLogin || "Г")[0].toUpperCase()}</span>
+                            {/if}
+                            <AvatarFrame frameId={effectiveSelfFrame} />
+                        </div>
+                        <div class="wt-identity-info flex-column">
+                            <div class="wt-identity-top flex-row">
+                                <span class="wt-identity-tag" class:wt-identity-anix={Boolean(selfProfileId)}>
+                                    {selfProfileId ? "Аккаунт Anixart" : "Гостевой профиль"}
+                                </span>
+                                {#if selfLogin}
+                                    <span class="wt-identity-login">@{selfLogin}</span>
+                                {/if}
+                            </div>
+                            <label class="wt-label wt-label-tight" for="wt-nick">Имя в комнате</label>
+                            <input
+                                id="wt-nick"
+                                class="wt-input wt-nick-input"
+                                type="text"
+                                maxlength="32"
+                                placeholder={selfLogin || "Например, Артём"}
+                                bind:value={nickname}
+                            />
+                        </div>
+                    </div>
+
                     <div class="wt-tabs flex-row">
                         <button
                             class="wt-tab"
@@ -845,57 +966,53 @@
                         </button>
                     </div>
 
-                    <div class="wt-field flex-column">
-                        <label class="wt-label" for="wt-nick">Ваш ник</label>
-                        <input
-                            id="wt-nick"
-                            class="wt-input"
-                            type="text"
-                            maxlength="32"
-                            placeholder="Например, Артём"
-                            bind:value={nickname}
-                        />
-                    </div>
-
                     {#if tab === "host"}
-                        <div class="wt-field flex-column">
-                            <label class="wt-label" for="wt-port">Порт сервера</label>
-                            <input
-                                id="wt-port"
-                                class="wt-input"
-                                type="number"
-                                min="1024"
-                                max="65535"
-                                bind:value={port}
-                            />
-                        </div>
-
-                        {#if detectedAddresses.length > 0}
-                            <div class="wt-card flex-column">
-                                <span class="wt-label">Доступные адреса на этом ПК</span>
-                                {#each detectedAddresses as addr}
-                                    <div class="wt-addr-row flex-row">
-                                        <span class="wt-addr-val">{addr.address}:{port || 48123}</span>
-                                        <span class="wt-addr-label">{addr.label}</span>
-                                    </div>
-                                {/each}
+                        <div class="wt-host-grid">
+                            <div class="wt-field flex-column">
+                                <label class="wt-label" for="wt-port">Порт сервера</label>
+                                <input
+                                    id="wt-port"
+                                    class="wt-input"
+                                    type="number"
+                                    min="1024"
+                                    max="65535"
+                                    bind:value={port}
+                                />
+                                <span class="wt-hint">
+                                    Паузой, перемоткой и выбором серии могут управлять все участники комнаты.
+                                </span>
                             </div>
-                        {/if}
 
-                        <span class="wt-hint">
-                            Управлять паузой, перемоткой и выбором серии могут все участники. Для подключения через интернет используйте Radmin VPN, Tailscale, ZeroTier или cloudflared.
-                        </span>
+                            {#if detectedAddresses.length > 0}
+                                <div class="wt-card flex-column wt-addr-card">
+                                    <span class="wt-label">Доступные адреса</span>
+                                    {#each detectedAddresses as addr}
+                                        <button
+                                            type="button"
+                                            class="wt-addr-pill wt-addr-btn flex-row"
+                                            title="Нажмите, чтобы скопировать"
+                                            onclick={() => copyValue(`${addr.address}:${port || 48123}`, `pre-${addr.address}`)}
+                                        >
+                                            <span class="wt-addr-val">{addr.address}:{port || 48123}</span>
+                                            <span class="wt-addr-label">
+                                                {copiedText === `pre-${addr.address}` ? "✓ Скопировано" : addr.label}
+                                            </span>
+                                        </button>
+                                    {/each}
+                                </div>
+                            {/if}
+                        </div>
 
                         <label class="wt-tunnel-check flex-row">
                             <input type="checkbox" bind:checked={autoStartTunnel} />
-                            <span>
-                                <b>🌐 Временный сервер для интернета (без VPN)</b><br />
-                                <small class="wt-hint">Поднимет временный публичный адрес (Cloudflare Tunnel), закроется сам при выходе из комнаты.</small>
-                            </span>
+                            <div class="flex-column" style="gap: 2px;">
+                                <span class="wt-tunnel-check-title">🌐 Временный сервер для интернета (без VPN)</span>
+                                <span class="wt-hint">Поднимет публичный адрес (Cloudflare Tunnel) и закроется сам при выходе из комнаты.</span>
+                            </div>
                         </label>
 
-                        <button class="wt-primary-btn" disabled={busy} onclick={onHost}>
-                            {busy ? "Запуск..." : "Создать комнату"}
+                        <button class="wt-primary-btn wt-cta-btn" disabled={busy} onclick={onHost}>
+                            {busy ? "Запуск сервера..." : "Создать комнату"}
                         </button>
                     {:else}
                         <div class="wt-field flex-column">
@@ -922,11 +1039,11 @@
                         </div>
 
                         <button
-                            class="wt-primary-btn"
+                            class="wt-primary-btn wt-cta-btn"
                             disabled={busy || !joinAddress.trim() || !joinCode.trim()}
                             onclick={onJoin}
                         >
-                            {busy ? "Подключение..." : "Подключиться"}
+                            {busy ? "Подключение..." : "Подключиться к комнате"}
                         </button>
                     {/if}
                 </div>
@@ -943,7 +1060,8 @@
     .wt-backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.62);
+        background: rgba(6, 6, 10, 0.72);
+        backdrop-filter: blur(8px);
         z-index: 60;
         display: flex;
         align-items: center;
@@ -951,21 +1069,39 @@
     }
 
     .wt-modal {
-        width: 820px;
-        max-width: calc(100vw - 60px);
-        max-height: calc(100vh - 56px);
-        background: var(--background-color);
-        border: 1px solid var(--alt-gray-background-color, #2c2828);
-        border-radius: 16px;
+        position: relative;
+        width: 860px;
+        max-width: calc(100vw - 56px);
+        max-height: calc(100vh - 54px);
+        background: linear-gradient(180deg, rgba(22, 21, 31, 0.97), rgba(13, 13, 18, 0.985));
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        border-radius: 20px;
         padding: 20px 24px;
         box-sizing: border-box;
-        gap: 12px;
+        gap: 14px;
         overflow: hidden;
-        color: var(--main-text-color);
+        color: #f2f0f7;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+
+    .wt-glow-top {
+        position: absolute;
+        top: -90px;
+        left: -70px;
+        width: 340px;
+        height: 220px;
+        background: radial-gradient(ellipse, rgba(255, 62, 112, 0.18), transparent 70%);
+        pointer-events: none;
+        z-index: 0;
+    }
+
+    .wt-modal > :not(.wt-glow-top) {
+        position: relative;
+        z-index: 1;
     }
 
     .wt-modal-active {
-        height: min(640px, calc(100vh - 56px));
+        height: min(670px, calc(100vh - 54px));
     }
 
     .wt-header {
@@ -974,33 +1110,80 @@
         flex-shrink: 0;
     }
 
+    .wt-header-brand {
+        align-items: center;
+        gap: 12px;
+    }
+
+    .wt-brand-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: rgba(255, 62, 112, 0.16);
+        border: 1px solid rgba(255, 62, 112, 0.35);
+        color: #ff6b93;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .wt-header-left {
+        gap: 2px;
+    }
+
     .wt-title {
-        font-size: 20px;
-        font-weight: 700;
+        font-size: 19px;
+        font-weight: 800;
+        letter-spacing: -0.01em;
     }
 
     .wt-subtitle {
-        font-size: 13px;
-        color: var(--secondary-text-color);
+        font-size: 12.5px;
+        color: rgba(214, 210, 228, 0.72);
         display: flex;
         align-items: center;
+        gap: 7px;
+    }
+
+    .wt-status-pill {
+        display: inline-flex;
+        align-items: center;
         gap: 6px;
+        padding: 1.5px 8px;
+        border-radius: 99px;
+        background: rgba(46, 204, 113, 0.15);
+        border: 1px solid rgba(46, 204, 113, 0.35);
+        color: #6ef0a4;
+        font-size: 11px;
+        font-weight: 700;
     }
 
     .wt-dot-online {
-        width: 8px;
-        height: 8px;
+        width: 6.5px;
+        height: 6.5px;
         border-radius: 50%;
-        background: #52b628;
+        background: #2ecc71;
+        box-shadow: 0 0 8px rgba(46, 204, 113, 0.85);
         display: inline-block;
+    }
+
+    .wt-sub-sep {
+        opacity: 0.45;
+    }
+
+    .wt-sub-code {
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #f4f2f8;
     }
 
     .wt-rtt-chip {
         font-size: 11px;
-        font-weight: 600;
-        color: #7ee36a;
-        background: rgba(82, 182, 40, 0.16);
-        padding: 1px 6px;
+        font-weight: 700;
+        color: #7ee3a2;
+        background: rgba(46, 204, 113, 0.14);
+        padding: 1px 7px;
         border-radius: 6px;
     }
 
@@ -1011,20 +1194,23 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--alt-background-color);
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        transition: background 0.15s ease;
     }
 
     .wt-close-btn:hover {
-        background: var(--select-button-color);
+        background: rgba(255, 62, 112, 0.25);
+        border-color: rgba(255, 62, 112, 0.4);
     }
 
     .wt-error {
         flex-shrink: 0;
-        background: rgba(221, 27, 27, 0.16);
-        border: 1px solid rgba(221, 27, 27, 0.45);
-        color: #ff8a8a;
-        padding: 8px 12px;
-        border-radius: 10px;
+        background: rgba(235, 50, 75, 0.14);
+        border: 1px solid rgba(235, 50, 75, 0.4);
+        color: #ff9aab;
+        padding: 9px 13px;
+        border-radius: 11px;
         font-size: 13px;
     }
 
@@ -1032,42 +1218,154 @@
         flex-shrink: 0;
         font-size: 12px;
         color: #ffd57a;
-        background: rgba(223, 150, 14, 0.16);
-        border: 1px solid rgba(223, 150, 14, 0.35);
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.35);
         padding: 6px 12px;
-        border-radius: 9px;
+        border-radius: 10px;
+    }
+
+    /* Avatar wrapper supporting frames cleanly */
+    .wt-av-wrap {
+        position: relative;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: visible;
+    }
+
+    .wt-av-32 { width: 32px; height: 32px; }
+    .wt-av-38 { width: 38px; height: 38px; }
+    .wt-av-40 { width: 40px; height: 40px; }
+    .wt-av-58 { width: 58px; height: 58px; }
+
+    .wt-av-img,
+    .wt-av-ph {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .wt-av-ph {
+        background: linear-gradient(135deg, rgba(255, 62, 112, 0.35), rgba(139, 92, 246, 0.35));
+        color: #fff;
+        font-size: 15px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .wt-av-ph-sm { font-size: 13px; }
+    .wt-av-ph-lg { font-size: 22px; }
+
+    /* Setup identity hero card */
+    .wt-identity-card {
+        align-items: center;
+        gap: 18px;
+        padding: 16px 18px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.035);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .wt-identity-info {
+        flex: 1;
+        min-width: 0;
+        gap: 5px;
+    }
+
+    .wt-identity-top {
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 2px;
+    }
+
+    .wt-identity-tag {
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 2px 8px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.09);
+        color: rgba(232, 228, 242, 0.85);
+    }
+
+    .wt-identity-anix {
+        background: rgba(255, 62, 112, 0.16);
+        border: 1px solid rgba(255, 62, 112, 0.35);
+        color: #ff8fb0;
+    }
+
+    .wt-identity-login {
+        font-size: 12.5px;
+        color: rgba(206, 202, 222, 0.72);
+        font-weight: 600;
+    }
+
+    .wt-label-tight {
+        margin-top: 2px;
+    }
+
+    .wt-nick-input {
+        height: 36px;
+        background: rgba(8, 8, 13, 0.65);
     }
 
     .wt-tabs {
-        gap: 8px;
+        gap: 6px;
+        padding: 4px;
+        border-radius: 13px;
+        background: rgba(8, 8, 13, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.07);
         flex-shrink: 0;
+    }
+
+    .wt-room-tabs {
+        background: rgba(8, 8, 13, 0.45);
     }
 
     .wt-tab {
         flex: 1;
-        height: 38px;
-        border-radius: 10px;
-        background: var(--alt-background-color);
-        color: var(--secondary-text-color);
+        height: 36px;
+        border-radius: 9px;
+        background: transparent;
+        color: rgba(214, 210, 228, 0.68);
         font-weight: 600;
-        font-size: 14px;
-        transition: background-color 0.15s;
+        font-size: 13.5px;
+        transition: background 0.16s ease, color 0.16s ease;
     }
 
-    .wt-tab-sm {
-        height: 34px;
-        font-size: 13px;
-        background: var(--background-color);
-    }
-
-    .wt-tab-active {
-        background: var(--slider-button-active-color, #cc2e56);
+    .wt-tab:hover:not(.wt-tab-active) {
+        background: rgba(255, 255, 255, 0.05);
         color: #fff;
     }
 
+    .wt-tab-sm {
+        height: 32px;
+        font-size: 12.5px;
+    }
+
+    .wt-tab-active {
+        background: linear-gradient(135deg, #ff3e70, #d42b5b);
+        color: #fff;
+        box-shadow: 0 4px 14px rgba(255, 62, 112, 0.3);
+    }
+
     .wt-setup {
-        gap: 12px;
+        gap: 13px;
         overflow-y: auto;
+        padding-right: 2px;
+    }
+
+    .wt-host-grid {
+        display: grid;
+        grid-template-columns: 200px 1fr;
+        gap: 12px;
+        align-items: start;
     }
 
     .wt-field {
@@ -1075,51 +1373,101 @@
     }
 
     .wt-label {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--secondary-text-color);
+        font-size: 11px;
+        font-weight: 700;
+        color: rgba(186, 182, 204, 0.72);
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.06em;
     }
 
     .wt-input {
         height: 38px;
         border-radius: 10px;
-        border: 1px solid var(--alt-gray-background-color, #2c2828);
-        background: var(--alt-background-color);
-        color: var(--main-text-color);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(8, 8, 13, 0.55);
+        color: #f4f2f8;
         padding: 0 12px;
-        font-size: 14px;
+        font-size: 13.5px;
         box-sizing: border-box;
+        transition: border-color 0.15s ease;
     }
 
     .wt-input:focus {
-        border-color: var(--slider-button-active-color, #cc2e56);
+        border-color: rgba(255, 62, 112, 0.65);
+        outline: none;
     }
 
     .wt-code-input {
         text-transform: uppercase;
-        letter-spacing: 0.18em;
-        font-weight: 700;
+        letter-spacing: 0.2em;
+        font-weight: 800;
     }
 
     .wt-card {
-        background: var(--alt-background-color);
-        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.032);
+        border: 1px solid rgba(255, 255, 255, 0.075);
+        border-radius: 14px;
         padding: 12px;
         gap: 8px;
         flex-shrink: 0;
     }
 
+    .wt-card-head {
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .wt-count-chip {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 1px 7px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(232, 228, 244, 0.85);
+    }
+
+    .wt-code-card {
+        background: linear-gradient(135deg, rgba(255, 62, 112, 0.1), rgba(139, 92, 246, 0.06));
+        border-color: rgba(255, 62, 112, 0.25);
+    }
+
     .wt-copy-row {
         justify-content: space-between;
         align-items: center;
+        gap: 8px;
     }
 
     .wt-code {
         font-size: 22px;
         font-weight: 800;
         letter-spacing: 0.16em;
+        color: #fff;
+    }
+
+    .wt-addr-card {
+        gap: 6px;
+    }
+
+    .wt-addr-pill {
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 9px;
+        border-radius: 9px;
+        background: rgba(8, 8, 13, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .wt-addr-btn {
+        width: 100%;
+        cursor: pointer;
+        text-align: left;
+        transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .wt-addr-btn:hover {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.14);
     }
 
     .wt-addr-row {
@@ -1133,82 +1481,102 @@
     }
 
     .wt-addr-val {
-        font-size: 13px;
-        font-weight: 600;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #f0eef7;
         word-break: break-all;
     }
 
     .wt-addr-label {
         font-size: 11px;
-        color: var(--third-text-color);
+        color: rgba(182, 178, 200, 0.68);
     }
 
     .wt-media-title {
-        font-size: 14px;
+        font-size: 13.5px;
         font-weight: 700;
+        color: #fff;
     }
 
     .wt-hint {
         font-size: 12px;
-        color: var(--third-text-color);
+        color: rgba(182, 178, 200, 0.72);
         line-height: 1.4;
     }
 
     .wt-mini-btn {
-        background: var(--select-button-color);
-        color: var(--main-text-color);
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: #f2f0f7;
         border-radius: 8px;
         padding: 5px 10px;
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 600;
         white-space: nowrap;
+        transition: background 0.15s ease;
     }
 
     .wt-mini-btn:hover:not(:disabled) {
-        background: var(--settings-dropdown-selected-color);
+        background: rgba(255, 255, 255, 0.15);
     }
 
     .wt-mini-btn:disabled {
-        opacity: 0.6;
+        opacity: 0.55;
         cursor: default;
+    }
+
+    .wt-accent-soft {
+        background: rgba(255, 62, 112, 0.2);
+        border-color: rgba(255, 62, 112, 0.35);
+        color: #ff9ab5;
     }
 
     .wt-primary-btn {
         height: 40px;
-        border-radius: 10px;
-        background: var(--slider-button-active-color, #cc2e56);
+        border-radius: 11px;
+        background: linear-gradient(135deg, #ff3e70, #cf2655);
         color: #fff;
         font-weight: 700;
         font-size: 14px;
         flex-shrink: 0;
+        box-shadow: 0 6px 20px rgba(255, 62, 112, 0.28);
+        transition: filter 0.15s ease, transform 0.12s ease;
+    }
+
+    .wt-cta-btn {
+        height: 42px;
+        font-size: 14.5px;
     }
 
     .wt-primary-btn:hover:not(:disabled) {
         filter: brightness(1.08);
+        transform: translateY(-1px);
     }
 
     .wt-primary-btn:disabled {
-        opacity: 0.6;
+        opacity: 0.55;
         cursor: default;
     }
 
     .wt-danger-btn {
         height: 36px;
         border-radius: 10px;
-        background: rgba(190, 20, 20, 0.22);
-        color: #ff8e8e;
+        background: rgba(220, 40, 60, 0.16);
+        border: 1px solid rgba(220, 40, 60, 0.3);
+        color: #ff96a3;
         font-weight: 600;
-        font-size: 13px;
+        font-size: 12.5px;
         flex-shrink: 0;
+        transition: background 0.15s ease;
     }
 
     .wt-danger-btn:hover:not(:disabled) {
-        background: rgba(190, 20, 20, 0.35);
+        background: rgba(220, 40, 60, 0.28);
     }
 
     .wt-active-grid {
         display: grid;
-        grid-template-columns: 270px 1fr;
+        grid-template-columns: 286px 1fr;
         gap: 14px;
         flex: 1 1 0;
         min-height: 0;
@@ -1221,56 +1589,46 @@
         overflow-y: auto;
         overflow-x: hidden;
         padding-right: 4px;
-        scroll-behavior: auto;
-    }
-
-    .wt-sidebar::-webkit-scrollbar,
-    .wt-chat-messages::-webkit-scrollbar,
-    .wt-suggest-list::-webkit-scrollbar,
-    .wt-search-results::-webkit-scrollbar {
-        width: 7px;
-    }
-
-    .wt-sidebar::-webkit-scrollbar-track,
-    .wt-chat-messages::-webkit-scrollbar-track,
-    .wt-suggest-list::-webkit-scrollbar-track,
-    .wt-search-results::-webkit-scrollbar-track {
-        background: rgba(255, 255, 255, 0.04);
-        border-radius: 6px;
-    }
-
-    .wt-sidebar::-webkit-scrollbar-thumb,
-    .wt-chat-messages::-webkit-scrollbar-thumb,
-    .wt-suggest-list::-webkit-scrollbar-thumb,
-    .wt-search-results::-webkit-scrollbar-thumb {
-        background: #5c5858;
-        border-radius: 6px;
-    }
-
-    .wt-sidebar::-webkit-scrollbar-thumb:hover,
-    .wt-chat-messages::-webkit-scrollbar-thumb:hover,
-    .wt-suggest-list::-webkit-scrollbar-thumb:hover,
-    .wt-search-results::-webkit-scrollbar-thumb:hover {
-        background: #7c7878;
     }
 
     .wt-participants {
-        gap: 5px;
+        gap: 8px;
+        padding-top: 4px;
     }
 
     .wt-participant {
-        justify-content: space-between;
         align-items: center;
-        font-size: 13px;
+        gap: 11px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        background: rgba(8, 8, 13, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        overflow: visible;
+        transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .wt-participant-link {
+        cursor: pointer;
+    }
+
+    .wt-participant-link:hover {
+        background: rgba(255, 255, 255, 0.07);
+        border-color: rgba(255, 62, 112, 0.3);
+    }
+
+    .wt-p-meta {
+        flex: 1;
+        min-width: 0;
+        gap: 1px;
     }
 
     .wt-p-name {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 700;
+        color: #f4f2f9;
         min-width: 0;
     }
 
@@ -1280,68 +1638,40 @@
         white-space: nowrap;
     }
 
-    .wt-p-avatar,
-    .wt-p-avatar-ph {
-        width: 22px;
-        height: 22px;
-        border-radius: 50%;
-        object-fit: cover;
-        flex-shrink: 0;
-    }
-
-    .wt-p-avatar-ph {
-        background: rgba(204, 46, 86, 0.25);
-        color: #ff8ea8;
-        font-size: 11px;
+    .wt-you-tag {
+        font-size: 10px;
         font-weight: 700;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .wt-msg-avatar {
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        object-fit: cover;
+        padding: 0 5px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.1);
+        color: rgba(226, 222, 240, 0.8);
         flex-shrink: 0;
     }
 
-    .wt-friend-avatar {
-        width: 36px;
-        height: 36px;
-        border-radius: 50%;
-        object-fit: cover;
-        flex-shrink: 0;
-    }
-
-    .wt-in-room-badge {
+    .wt-p-sub {
         font-size: 11px;
-        font-weight: 700;
-        padding: 3px 8px;
-        border-radius: 7px;
-        background: rgba(82, 182, 40, 0.22);
-        color: #8cf06c;
-        white-space: nowrap;
-    }
-
-    .wt-muted {
-        color: var(--third-text-color);
-        font-size: 12px;
+        color: rgba(176, 172, 194, 0.65);
     }
 
     .wt-badge {
-        font-size: 10px;
-        font-weight: 700;
-        padding: 2px 6px;
-        border-radius: 6px;
-        background: rgba(204, 46, 86, 0.22);
-        color: #ff8ea8;
+        font-size: 12px;
+        font-weight: 800;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: rgba(255, 62, 112, 0.2);
+        border: 1px solid rgba(255, 62, 112, 0.35);
+        color: #ff8fb0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
     }
 
     .wt-right-col {
-        background: var(--alt-background-color);
-        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(255, 255, 255, 0.075);
+        border-radius: 14px;
         padding: 12px;
         gap: 10px;
         min-height: 0;
@@ -1363,9 +1693,8 @@
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
-        gap: 8px;
-        padding-right: 6px;
-        scroll-behavior: auto;
+        gap: 10px;
+        padding: 8px 8px 8px 8px;
     }
 
     .wt-scroll-down {
@@ -1375,63 +1704,80 @@
         width: 34px;
         height: 34px;
         border-radius: 50%;
-        background: var(--slider-button-active-color, #cc2e56);
+        background: #ff3e70;
         color: #fff;
         font-weight: 800;
         font-size: 16px;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
     }
 
     .wt-msg-system {
         flex-shrink: 0;
-        font-size: 12px;
-        color: var(--third-text-color);
+        font-size: 11.5px;
+        color: rgba(182, 178, 200, 0.72);
         text-align: center;
-        padding: 2px 6px;
+        padding: 3px 10px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.04);
+        align-self: center;
+        max-width: 92%;
         word-break: break-word;
     }
 
-    .wt-msg {
+    .wt-msg-row {
         flex-shrink: 0;
-        background: var(--background-color);
-        border-radius: 10px;
-        padding: 7px 10px;
-        gap: 2px;
-        max-width: 88%;
+        align-items: flex-end;
+        gap: 10px;
+        max-width: 92%;
         align-self: flex-start;
+        overflow: visible;
+    }
+
+    .wt-msg-row-self {
+        flex-direction: row-reverse;
+        align-self: flex-end;
+    }
+
+    .wt-msg {
+        background: rgba(255, 255, 255, 0.065);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 12px 12px 12px 4px;
+        padding: 7px 11px;
+        gap: 2px;
         box-sizing: border-box;
+        min-width: 0;
     }
 
     .wt-msg-self {
-        align-self: flex-end;
-        background: rgba(204, 46, 86, 0.18);
+        background: rgba(255, 62, 112, 0.2);
+        border-color: rgba(255, 62, 112, 0.3);
+        border-radius: 12px 12px 4px 12px;
     }
 
     .wt-msg-meta {
         justify-content: space-between;
-        gap: 10px;
+        gap: 12px;
         font-size: 11px;
     }
 
     .wt-msg-sender {
         font-weight: 700;
-        color: var(--secondary-text-color);
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
+        color: #fff;
     }
 
     .wt-msg-time {
-        color: var(--third-text-color);
+        color: rgba(190, 186, 208, 0.58);
     }
 
     .wt-msg-text {
         font-size: 13px;
+        line-height: 1.4;
         white-space: pre-wrap;
         word-break: break-word;
+        color: #f4f2f8;
     }
 
     .wt-chat-form {
@@ -1442,21 +1788,19 @@
     .wt-chat-input {
         flex: 1;
         min-width: 0;
-        background: var(--background-color);
     }
 
     .wt-send-btn {
         height: 38px;
-        padding: 0 14px;
+        padding: 0 16px;
         flex-shrink: 0;
         border-radius: 10px;
-        background: var(--slider-button-active-color, #cc2e56);
+        background: linear-gradient(135deg, #ff3e70, #cf2655);
         color: #fff;
-        font-weight: 600;
+        font-weight: 700;
         font-size: 13px;
     }
 
-    /* Suggestions */
     .wt-suggest-panel {
         flex: 1 1 0;
         min-height: 0;
@@ -1480,9 +1824,9 @@
         overflow-y: auto;
         gap: 6px;
         padding: 6px;
-        border-radius: 10px;
-        background: var(--background-color);
-        border: 1px solid var(--alt-gray-background-color, #2c2828);
+        border-radius: 11px;
+        background: rgba(8, 8, 13, 0.65);
+        border: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     .wt-search-item {
@@ -1494,7 +1838,7 @@
     }
 
     .wt-search-item:hover {
-        background: var(--alt-background-color);
+        background: rgba(255, 255, 255, 0.06);
     }
 
     .wt-suggest-list {
@@ -1503,13 +1847,12 @@
         overflow-y: auto;
         overflow-x: hidden;
         gap: 8px;
-        padding-right: 4px;
-        scroll-behavior: auto;
+        padding: 4px 4px 4px 2px;
     }
 
     .wt-suggest-empty {
         text-align: center;
-        color: var(--third-text-color);
+        color: rgba(182, 178, 200, 0.68);
         font-size: 13px;
         padding: 28px 16px;
         line-height: 1.5;
@@ -1517,20 +1860,53 @@
 
     .wt-suggest-card {
         flex-shrink: 0;
-        background: var(--background-color);
-        border-radius: 10px;
-        padding: 8px;
-        gap: 10px;
+        background: rgba(8, 8, 13, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 12px;
+        padding: 9px 10px;
+        gap: 12px;
         align-items: center;
+    }
+
+    .wt-friend-card {
+        padding: 10px 12px;
+        overflow: visible;
+    }
+
+    .wt-friend-dot {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #2ecc71;
+        border: 2px solid #13131a;
+        z-index: 6;
+    }
+
+    .wt-dot-inroom {
+        background: #ff3e70;
+    }
+
+    .wt-in-room-badge {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 4px 9px;
+        border-radius: 8px;
+        background: rgba(46, 204, 113, 0.16);
+        border: 1px solid rgba(46, 204, 113, 0.35);
+        color: #7ee3a2;
+        white-space: nowrap;
     }
 
     .wt-s-poster {
         width: 44px;
         height: 62px;
-        border-radius: 6px;
+        border-radius: 7px;
         object-fit: cover;
         flex-shrink: 0;
-        background: var(--alt-background-color);
+        background: rgba(255, 255, 255, 0.06);
     }
 
     .wt-s-info {
@@ -1542,6 +1918,7 @@
     .wt-s-title {
         font-size: 13px;
         font-weight: 700;
+        color: #f4f2f8;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1559,18 +1936,19 @@
         font-weight: 700;
         padding: 4px 9px;
         border-radius: 8px;
-        background: var(--alt-background-color);
-        color: var(--main-text-color);
+        background: rgba(255, 255, 255, 0.07);
+        color: #f2f0f7;
     }
 
     .wt-vote-active {
-        background: rgba(82, 182, 40, 0.25);
-        color: #8cf06c;
+        background: rgba(46, 204, 113, 0.22);
+        color: #7ee3a2;
     }
 
     .wt-add-btn,
     .wt-play-s-btn {
-        background: var(--slider-button-active-color, #cc2e56);
+        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        border-color: transparent;
         color: #fff;
     }
 
@@ -1579,43 +1957,50 @@
         width: 26px;
         height: 26px;
         border-radius: 7px;
-        color: var(--third-text-color);
+        color: rgba(182, 178, 200, 0.65);
         display: flex;
         align-items: center;
         justify-content: center;
     }
 
     .wt-remove-btn:hover {
-        background: rgba(190, 20, 20, 0.25);
-        color: #ff8e8e;
+        background: rgba(220, 40, 60, 0.24);
+        color: #ff96a3;
     }
 
     .wt-tunnel-card {
-        border: 1px solid rgba(82, 182, 40, 0.28);
+        border-color: rgba(46, 204, 113, 0.28);
+        background: rgba(46, 204, 113, 0.04);
     }
 
     .wt-tunnel-ok {
-        color: #8cf06c;
+        color: #7ee3a2;
     }
 
     .wt-tunnel-err {
         font-size: 11.5px;
-        color: #ff9c9c;
+        color: #ff9aab;
         line-height: 1.35;
     }
 
     .wt-tunnel-check {
         align-items: flex-start;
-        gap: 9px;
-        padding: 10px 12px;
-        border-radius: 10px;
-        background: var(--alt-background-color);
-        font-size: 13px;
+        gap: 10px;
+        padding: 11px 13px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.032);
+        border: 1px solid rgba(255, 255, 255, 0.08);
         cursor: pointer;
+    }
+
+    .wt-tunnel-check-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #f2f0f8;
     }
 
     .wt-tunnel-check input {
         margin-top: 3px;
-        accent-color: var(--slider-button-active-color, #cc2e56);
+        accent-color: #ff3e70;
     }
 </style>

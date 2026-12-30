@@ -56,6 +56,7 @@
     let updateDismissed = false;
     let updateDownloading = false;
     let updatePercent = 0;
+    let updateStage = "downloading";
     let updateError = "";
 
     async function checkGitHubUpdate() {
@@ -78,8 +79,10 @@
         updateDownloading = true;
         updateError = "";
         updatePercent = 0;
+        updateStage = "downloading";
         const unsub = window.updater?.onProgress?.((p) => {
             updatePercent = p?.percent ?? 0;
+            if (p?.stage) updateStage = p.stage;
         });
         try {
             const res = await window.updater?.downloadAndInstall(availableUpdate.downloadUrl);
@@ -489,7 +492,9 @@
             <span class="update-toast-dot" aria-hidden="true"></span>
             {#if updateDownloading}
                 <div class="update-toast-progress-wrap flex-column">
-                    <span class="update-toast-title">Обновление: {updatePercent}%</span>
+                    <span class="update-toast-title">
+                        {updateStage === "installing" ? "Устанавливаю и перезапускаю..." : `Обновление: ${updatePercent}%`}
+                    </span>
                     <div class="update-toast-bar">
                         <div class="update-toast-fill" style="width: {updatePercent}%"></div>
                     </div>

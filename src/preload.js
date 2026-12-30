@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld('watchTogether', {
   startTunnel: () => ipcRenderer.invoke('wt:startTunnel'),
   stopTunnel: () => ipcRenderer.invoke('wt:stopTunnel'),
   sendChat: (text) => ipcRenderer.invoke('wt:sendChat', text),
+  updateProfile: (patch) => ipcRenderer.invoke('wt:updateProfile', patch),
   sendReaction: (emoji) => ipcRenderer.invoke('wt:sendReaction', emoji),
   sendControl: (payload) => ipcRenderer.invoke('wt:sendControl', payload),
   sendMedia: (payload) => ipcRenderer.invoke('wt:sendMedia', payload),

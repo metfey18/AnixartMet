@@ -7,6 +7,7 @@ $projectDir = Split-Path -Parent $PSScriptRoot
 $csc = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $csFile = Join-Path $PSScriptRoot 'AniDeskInstaller.cs'
 $iconFile = Join-Path $projectDir 'icon\icon.ico'
+$logoFile = Join-Path $projectDir 'public\assets\icons\anidesk-transparent.png'
 $sevenZr = Join-Path $PSScriptRoot '7zr.exe'
 $sevenZa64 = Join-Path $PSScriptRoot '7za-x64.exe'
 $compressor = if (Test-Path $sevenZa64) { $sevenZa64 } else { $sevenZr }
@@ -74,6 +75,7 @@ Write-Host "Compiling compressed AnixartMet smart installer..."
     "/win32icon:$iconFile" `
     "/resource:$sevenZr,7zr.exe" `
     "/resource:$iconFile,AnixartMet.ico" `
+    "/resource:$logoFile,AnixartMetLogo.png" `
     "/resource:$payload7z,AnixartMetPayload.7z" `
     /r:System.dll `
     /r:System.Core.dll `

@@ -21,6 +21,16 @@ const ALLOWED_REACTIONS = new Set([
   'sticker:love', 'sticker:blush', 'sticker:smug', 'sticker:angry',
   'sticker:popcorn', 'sticker:thumbsup', 'sticker:sleepy', 'sticker:clap',
 ]);
+const ALLOWED_FRAMES = new Set([
+  'none', 'crimson', 'eva', 'sakura', 'cat_ears',
+  'aurora', 'gold', 'ice', 'fire', 'galaxy', 'rgb',
+]);
+
+function sanitizeFrame(value) {
+  if (typeof value !== 'string') return 'none';
+  const id = value.trim();
+  return ALLOWED_FRAMES.has(id) ? id : 'none';
+}
 
 function sanitizeText(value, maxLength) {
   if (typeof value !== 'string') return '';
@@ -225,6 +235,7 @@ class WatchTogetherService {
     this.selfId = null;
     this.selfName = 'Гость';
     this.selfAvatar = '';
+    this.selfFrame = 'none';
     this.selfProfileId = null;
     this.participants = [];
     this.clients = new Map(); // id -> { id, name, isHost, ws, alive, buffering }
@@ -249,6 +260,7 @@ class WatchTogetherService {
       name: p.name,
       isHost: Boolean(p.isHost),
       avatar: p.avatar || '',
+      frame: sanitizeFrame(p.frame),
       profileId: p.profileId ?? null,
     }));
   }
@@ -277,6 +289,7 @@ class WatchTogetherService {
       selfId: this.selfId,
       selfName: this.selfName,
       selfAvatar: this.selfAvatar,
+      selfFrame: this.selfFrame,
       selfProfileId: this.selfProfileId,
       participants: this.getPublicParticipants(),
       media: this.media,
@@ -295,6 +308,7 @@ class WatchTogetherService {
       senderId: entry.senderId ?? null,
       senderName: entry.senderName ?? '',
       senderAvatar: entry.senderAvatar ? sanitizeHttpsUrl(entry.senderAvatar) : '',
+      senderFrame: sanitizeFrame(entry.senderFrame),
       text: sanitizeText(entry.text, MAX_CHAT_LENGTH),
       timestamp: typeof entry.timestamp === 'number' ? entry.timestamp : Date.now(),
     };
@@ -328,6 +342,7 @@ class WatchTogetherService {
       name: this.selfName,
       isHost: true,
       avatar: this.selfAvatar,
+      frame: this.selfFrame,
       profileId: this.selfProfileId,
     }];
     for (const client of this.clients.values()) {
@@ -336,6 +351,7 @@ class WatchTogetherService {
         name: client.name,
         isHost: false,
         avatar: client.avatar || '',
+        frame: sanitizeFrame(client.frame),
         profileId: client.profileId ?? null,
       });
     }
@@ -363,7 +379,7 @@ class WatchTogetherService {
     return next;
   }
 
-  async hostRoom({ name, port, avatar, profileId } = {}) {
+  async hostRoom({ name, port, avatar, frame, profileId } = {}) {
     await this.leaveRoom(false);
 
     const listenPort = port === undefined || port === null || port === '' ? DEFAULT_PORT : Number(port);
@@ -406,6 +422,7 @@ class WatchTogetherService {
     this.selfId = randomUUID();
     this.selfName = hostName;
     this.selfAvatar = sanitizeHttpsUrl(avatar);
+    this.selfFrame = sanitizeFrame(frame);
     this.selfProfileId = isValidPositiveInt(profileId) ? profileId : null;
     this.clients = new Map();
     this.bufferingUsers.clear();
@@ -420,6 +437,7 @@ class WatchTogetherService {
       name: this.selfName,
       isHost: true,
       avatar: this.selfAvatar,
+      frame: this.selfFrame,
       profileId: this.selfProfileId,
     }];
 
@@ -503,11 +521,13 @@ class WatchTogetherService {
         clientId = randomUUID();
         const guestName = sanitizeName(msg.name, `Гость ${this.participants.length + 1}`);
         const guestAvatar = sanitizeHttpsUrl(msg.avatar);
+        const guestFrame = sanitizeFrame(msg.frame);
         const guestProfileId = isValidPositiveInt(msg.profileId) ? msg.profileId : null;
         this.clients.set(clientId, {
           id: clientId,
           name: guestName,
           avatar: guestAvatar,
+          frame: guestFrame,
           profileId: guestProfileId,
           isHost: false,
           ws,
@@ -520,6 +540,7 @@ class WatchTogetherService {
             name: this.selfName,
             isHost: true,
             avatar: this.selfAvatar,
+            frame: this.selfFrame,
             profileId: this.selfProfileId,
           },
           ...Array.from(this.clients.values()).map(c => ({
@@ -527,6 +548,7 @@ class WatchTogetherService {
             name: c.name,
             isHost: false,
             avatar: c.avatar || '',
+            frame: sanitizeFrame(c.frame),
             profileId: c.profileId ?? null,
           })),
         ];
@@ -589,11 +611,21 @@ class WatchTogetherService {
           senderId: sender.id,
           senderName: sender.name,
           senderAvatar: sender.avatar || '',
+          senderFrame: sanitizeFrame(sender.frame),
           text: msg.text,
         });
         if (!message) return;
         this.broadcastFromHost({ type: 'chat', message });
         this.emit('chat', { message });
+        break;
+      }
+
+      case 'profile_update': {
+        if (typeof msg.frame === 'string') sender.frame = sanitizeFrame(msg.frame);
+        if (typeof msg.avatar === 'string') sender.avatar = sanitizeHttpsUrl(msg.avatar);
+        if (typeof msg.name === 'string' && msg.name.trim()) sender.name = sanitizeName(msg.name, sender.name);
+        if (isValidPositiveInt(msg.profileId)) sender.profileId = msg.profileId;
+        this.syncHostParticipants();
         break;
       }
 
@@ -606,6 +638,7 @@ class WatchTogetherService {
           senderId: sender.id,
           senderName: sender.name,
           senderAvatar: sender.avatar || '',
+          senderFrame: sanitizeFrame(sender.frame),
           timestamp: Date.now(),
         };
         this.broadcastFromHost({ type: 'reaction', ...payload });
@@ -771,7 +804,7 @@ class WatchTogetherService {
     }
   }
 
-  async joinRoom({ address, roomCode, name, avatar, profileId } = {}) {
+  async joinRoom({ address, roomCode, name, avatar, frame, profileId } = {}) {
     await this.leaveRoom(false);
 
     const url = normalizeServerUrl(address);
@@ -786,6 +819,7 @@ class WatchTogetherService {
     this.roomCode = code;
     this.selfName = guestName;
     this.selfAvatar = sanitizeHttpsUrl(avatar);
+    this.selfFrame = sanitizeFrame(frame);
     this.selfProfileId = isValidPositiveInt(profileId) ? profileId : null;
     this.messages = [];
     this.participants = [];
@@ -816,6 +850,7 @@ class WatchTogetherService {
           roomCode: code,
           name: guestName,
           avatar: this.selfAvatar,
+          frame: this.selfFrame,
           profileId: this.selfProfileId,
         });
       });
@@ -972,6 +1007,7 @@ class WatchTogetherService {
             senderId: msg.senderId,
             senderName: sanitizeName(msg.senderName, ''),
             senderAvatar: sanitizeHttpsUrl(msg.senderAvatar),
+            senderFrame: sanitizeFrame(msg.senderFrame),
             timestamp: typeof msg.timestamp === 'number' ? msg.timestamp : Date.now(),
           });
         }
@@ -1119,6 +1155,7 @@ class WatchTogetherService {
         senderId: this.selfId,
         senderName: this.selfName,
         senderAvatar: this.selfAvatar,
+        senderFrame: this.selfFrame,
         text: cleaned,
       });
       if (!message) return false;
@@ -1131,13 +1168,35 @@ class WatchTogetherService {
     return true;
   }
 
+  updateProfile(patch = {}) {
+    if (!patch || typeof patch !== 'object') return false;
+    if (typeof patch.frame === 'string') this.selfFrame = sanitizeFrame(patch.frame);
+    if (typeof patch.avatar === 'string') this.selfAvatar = sanitizeHttpsUrl(patch.avatar);
+    if (typeof patch.name === 'string' && patch.name.trim()) this.selfName = sanitizeName(patch.name, this.selfName);
+    if (isValidPositiveInt(patch.profileId)) this.selfProfileId = patch.profileId;
+
+    if (this.mode === 'idle' || this.status !== 'connected') return true;
+    if (this.mode === 'host') {
+      this.syncHostParticipants();
+      return true;
+    }
+    this.sendJson(this.socket, {
+      type: 'profile_update',
+      name: this.selfName,
+      avatar: this.selfAvatar,
+      frame: this.selfFrame,
+      profileId: this.selfProfileId,
+    });
+    return true;
+  }
+
   sendReaction(emoji) {
     if (this.mode === 'idle' || this.status !== 'connected') return false;
     if (typeof emoji !== 'string' || !ALLOWED_REACTIONS.has(emoji)) return false;
     if (this.mode === 'host') {
       this.handleHostAction(
         { type: 'reaction', emoji },
-        { id: this.selfId, name: this.selfName, avatar: this.selfAvatar }
+        { id: this.selfId, name: this.selfName, avatar: this.selfAvatar, frame: this.selfFrame }
       );
       return true;
     }

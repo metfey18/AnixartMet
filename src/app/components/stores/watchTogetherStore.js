@@ -1,4 +1,5 @@
 import { writable, get } from "svelte/store";
+import { selectedAvatarFrame } from "../../avatarFrames.js";
 
 const initialState = {
     active: false,
@@ -46,6 +47,7 @@ const reactionListeners = new Set();
 
 let initialized = false;
 let unsubscribeIpc = null;
+let unsubscribeFrame = null;
 
 export function getExpectedTime(playback, clockOffsetMs = 0) {
     if (!playback || typeof playback.currentTime !== "number" || !Number.isFinite(playback.currentTime)) {
@@ -106,6 +108,13 @@ export function initWatchTogether() {
             }
         })
         .catch(() => {});
+
+    unsubscribeFrame = selectedAvatarFrame.subscribe((frame) => {
+        const cur = get(watchTogetherStore);
+        if (cur.active) {
+            window.watchTogether?.updateProfile?.({ frame });
+        }
+    });
 
     unsubscribeIpc = window.watchTogether.onEvent((event) => {
         if (!event || typeof event !== "object") return;
@@ -228,9 +237,10 @@ export function initWatchTogether() {
     });
 }
 
-export async function hostWatchTogetherRoom({ name, port, avatar, profileId }) {
+export async function hostWatchTogetherRoom({ name, port, avatar, frame, profileId }) {
     initWatchTogether();
-    const state = await window.watchTogether.hostRoom({ name, port, avatar, profileId });
+    const resolvedFrame = frame ?? get(selectedAvatarFrame) ?? "none";
+    const state = await window.watchTogether.hostRoom({ name, port, avatar, frame: resolvedFrame, profileId });
     watchTogetherStore.update((prev) => ({
         ...mergeMainState(prev, state),
         error: null,
@@ -239,15 +249,20 @@ export async function hostWatchTogetherRoom({ name, port, avatar, profileId }) {
     return state;
 }
 
-export async function joinWatchTogetherRoom({ address, roomCode, name, avatar, profileId }) {
+export async function joinWatchTogetherRoom({ address, roomCode, name, avatar, frame, profileId }) {
     initWatchTogether();
-    const state = await window.watchTogether.joinRoom({ address, roomCode, name, avatar, profileId });
+    const resolvedFrame = frame ?? get(selectedAvatarFrame) ?? "none";
+    const state = await window.watchTogether.joinRoom({ address, roomCode, name, avatar, frame: resolvedFrame, profileId });
     watchTogetherStore.update((prev) => ({
         ...mergeMainState(prev, state),
         error: null,
         unreadCount: 0,
     }));
     return state;
+}
+
+export function updateWatchTogetherProfile(patch) {
+    return window.watchTogether?.updateProfile?.(patch);
 }
 
 export async function leaveWatchTogetherRoom() {
@@ -333,5 +348,7 @@ export function getWatchTogetherState() {
 export function disposeWatchTogetherListener() {
     unsubscribeIpc?.();
     unsubscribeIpc = null;
+    unsubscribeFrame?.();
+    unsubscribeFrame = null;
     initialized = false;
 }

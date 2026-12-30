@@ -1,10 +1,11 @@
 <script>
     import { onMount, onDestroy } from "svelte";
 
-    let currentVersion = "AnixartMet v1.0.1";
+    let currentVersion = "AnixartMet v1.0.2";
     let checking = false;
     let downloading = false;
     let downloadPercent = 0;
+    let updateStage = "downloading";
     let updateInfo = null;
     let statusMsg = "";
     let unsubProgress = null;
@@ -16,6 +17,7 @@
         } catch {}
         unsubProgress = window.updater?.onProgress?.((p) => {
             downloadPercent = p?.percent ?? 0;
+            if (p?.stage) updateStage = p.stage;
         });
     });
 
@@ -48,6 +50,7 @@
         if (!updateInfo?.downloadUrl || downloading) return;
         downloading = true;
         downloadPercent = 0;
+        updateStage = "downloading";
         statusMsg = "Скачиваю обновление...";
         try {
             const res = await window.updater?.downloadAndInstall(updateInfo.downloadUrl);
@@ -55,7 +58,8 @@
                 statusMsg = res?.error || "Ошибка при установке обновления";
                 downloading = false;
             } else {
-                statusMsg = "Запускаю установщик...";
+                updateStage = "installing";
+                statusMsg = "Применяю обновление без установщика, перезапуск...";
             }
         } catch (err) {
             statusMsg = err?.message || "Ошибка загрузки";
@@ -128,7 +132,9 @@
                     <div class="upd-progress">
                         <div class="upd-progress-bar" style="width: {downloadPercent}%"></div>
                     </div>
-                    <span class="upd-status">Загрузка: {downloadPercent}%</span>
+                    <span class="upd-status">
+                        {updateStage === "installing" ? "Устанавливаю обновление, приложение сейчас перезапустится..." : `Загрузка: ${downloadPercent}%`}
+                    </span>
                 {:else if statusMsg}
                     <span class="upd-status" class:upd-has-update={updateInfo?.hasUpdate}>
                         {statusMsg}

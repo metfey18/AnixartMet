@@ -5,7 +5,7 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 const GITHUB_REPO = 'metfey18/AnixartMet';
-const CURRENT_VERSION = '1.0.1';
+const CURRENT_VERSION = '1.0.2';
 const CURRENT_VERSION_LABEL = `AnixartMet v${CURRENT_VERSION}`;
 
 function parseVersionTuple(tag) {
@@ -114,6 +114,7 @@ async function downloadAndInstallUpdate(downloadUrl, onProgress) {
   }
 
   const targetPath = path.join(os.tmpdir(), 'AnixartMet-Setup-update.exe');
+  const partPath = targetPath + '.part';
   try {
     const res = await fetch(parsed.href, {
       redirect: 'follow',
@@ -126,7 +127,7 @@ async function downloadAndInstallUpdate(downloadUrl, onProgress) {
 
     const total = Number(res.headers.get('content-length') || 0);
     let received = 0;
-    const tmpStream = fs.createWriteStream(targetPath);
+    const tmpStream = fs.createWriteStream(partPath);
     const reader = res.body.getReader();
 
     while (true) {
@@ -137,6 +138,7 @@ async function downloadAndInstallUpdate(downloadUrl, onProgress) {
         received += value.length;
         if (typeof onProgress === 'function') {
           onProgress({
+            stage: 'downloading',
             received,
             total,
             percent: total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0,
@@ -151,15 +153,43 @@ async function downloadAndInstallUpdate(downloadUrl, onProgress) {
       tmpStream.end();
     });
 
-    const stat = fs.statSync(targetPath);
+    const stat = fs.statSync(partPath);
     if (stat.size < 10 * 1024 * 1024) {
-      fs.rmSync(targetPath, { force: true });
+      fs.rmSync(partPath, { force: true });
       return { ok: false, error: 'Скачанный файл повреждён' };
     }
 
-    const child = spawn(targetPath, [], {
+    if (fs.existsSync(targetPath)) {
+      fs.rmSync(targetPath, { force: true });
+    }
+    fs.renameSync(partPath, targetPath);
+
+    if (typeof onProgress === 'function') {
+      onProgress({
+        stage: 'installing',
+        received: stat.size,
+        total: stat.size,
+        percent: 100,
+      });
+    }
+
+    // Build headless silent update args so no installer window is ever shown on auto-update
+    const args = ['--silent-update', '--wait-pid', String(process.pid)];
+    const currentExe = app.getPath('exe');
+    const isInstalledApp = app.isPackaged && path.basename(currentExe).toLowerCase() === 'anidesk.exe';
+    if (isInstalledApp) {
+      const exeDir = path.dirname(currentExe);
+      const isSquirrelLayout = /^app-/i.test(path.basename(exeDir));
+      const installRoot = isSquirrelLayout ? path.dirname(exeDir) : exeDir;
+      const stubExe = path.join(installRoot, 'anidesk.exe');
+      const relaunchExe = isSquirrelLayout && fs.existsSync(stubExe) ? stubExe : currentExe;
+      args.push('--target-dir', exeDir, '--install-root', installRoot, '--relaunch', relaunchExe);
+    }
+
+    const child = spawn(targetPath, args, {
       detached: true,
       stdio: 'ignore',
+      windowsHide: true,
     });
     child.unref();
 
@@ -167,8 +197,9 @@ async function downloadAndInstallUpdate(downloadUrl, onProgress) {
       app.quit();
     }, 500);
 
-    return { ok: true, path: targetPath };
+    return { ok: true, silent: true, path: targetPath };
   } catch (err) {
+    try { if (fs.existsSync(partPath)) fs.rmSync(partPath, { force: true }); } catch {}
     try { if (fs.existsSync(targetPath)) fs.rmSync(targetPath, { force: true }); } catch {}
     return { ok: false, error: err?.message || 'Ошибка при загрузке обновления' };
   }

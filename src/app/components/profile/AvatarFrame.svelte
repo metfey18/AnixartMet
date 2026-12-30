@@ -1,17 +1,125 @@
 <script>
     export let frameId = "none";
+    const uid = `avf-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
 {#if frameId && frameId !== "none"}
     <div class="avf-wrap avf-{frameId}" aria-hidden="true">
-        <div class="avf-ring"></div>
+        {#if frameId !== "cat_ears"}
+            <div class="avf-ring"></div>
+        {/if}
 
         {#if frameId === "cat_ears"}
-            <svg class="avf-svg avf-ears" viewBox="0 0 120 120" fill="none">
-                <path d="M18 46 L14 14 L44 30 Z" fill="#181920" stroke="#ff5c8a" stroke-width="3.2" stroke-linejoin="round" />
-                <path d="M22 40 L20 22 L37 32 Z" fill="#ff5c8a" opacity="0.88" />
-                <path d="M102 46 L106 14 L76 30 Z" fill="#181920" stroke="#ff5c8a" stroke-width="3.2" stroke-linejoin="round" />
-                <path d="M98 40 L100 22 L83 32 Z" fill="#ff5c8a" opacity="0.88" />
+            <svg class="avf-cat-svg" viewBox="-22 -22 144 144" fill="none">
+                <defs>
+                    <mask id="{uid}-ear-mask" maskUnits="userSpaceOnUse" x="-22" y="-22" width="144" height="144">
+                        <rect x="-22" y="-22" width="144" height="144" fill="white" />
+                        <circle cx="50" cy="50" r="49.2" fill="black" />
+                    </mask>
+                    <linearGradient id="{uid}-ear-fur" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#fffbfe" />
+                        <stop offset="65%" stop-color="#fbf3f8" />
+                        <stop offset="100%" stop-color="#efe3f5" />
+                    </linearGradient>
+                    <linearGradient id="{uid}-ear-inner" x1="0.85" y1="0.1" x2="0.1" y2="0.95">
+                        <stop offset="0%" stop-color="#9e82e0" />
+                        <stop offset="48%" stop-color="#b49bed" />
+                        <stop offset="100%" stop-color="#d5c5fb" />
+                    </linearGradient>
+                    <filter id="{uid}-sparkle-glow" x="-60%" y="-60%" width="220%" height="220%">
+                        <feGaussianBlur stdDeviation="1.5" result="blur" />
+                        <feMerge>
+                            <feMergeNode in="blur" />
+                            <feMergeNode in="SourceGraphic" />
+                        </feMerge>
+                    </filter>
+                </defs>
+
+                <!-- Fluffy white cat ears masked cleanly behind the circular avatar rim -->
+                <g mask="url(#{uid}-ear-mask)">
+                    <!-- Left ear -->
+                    <g>
+                        <path
+                            d="M 38.2 5.0 C 30.8 -1.2 18.8 -7.4 10.6 -4.6 C 2.9 -1.9 0.5 7.4 2.1 19.2 C -0.4 20.1 -2.8 21.3 -2.0 23.0 C -1.3 24.3 0.9 24.1 2.7 23.7 C 0.1 25.2 -1.9 26.8 -1.0 28.5 C 0.0 30.1 2.6 29.6 4.7 28.6 L 8.2 34.5 L 39.8 9.2 Z"
+                            fill="url(#{uid}-ear-fur)"
+                            stroke="#9c7ab5"
+                            stroke-width="1.65"
+                            stroke-linejoin="round"
+                            stroke-linecap="round"
+                        />
+                        <path
+                            d="M 30.6 9.0 C 25.4 4.2 17.5 -0.4 12.6 1.7 C 9.2 3.1 7.9 7.6 8.8 11.7 C 7.2 13.0 7.3 15.6 9.3 16.9 C 7.5 18.5 7.6 21.2 9.8 22.3 C 8.4 24.1 9.0 26.5 11.5 27.6 L 16.2 30.4 L 32.8 11.8 Z"
+                            fill="url(#{uid}-ear-inner)"
+                            stroke="#8f72cc"
+                            stroke-width="0.9"
+                            stroke-opacity="0.78"
+                            stroke-linejoin="round"
+                        />
+                    </g>
+
+                    <!-- Right ear (exact horizontal mirror) -->
+                    <g transform="translate(100, 0) scale(-1, 1)">
+                        <path
+                            d="M 38.2 5.0 C 30.8 -1.2 18.8 -7.4 10.6 -4.6 C 2.9 -1.9 0.5 7.4 2.1 19.2 C -0.4 20.1 -2.8 21.3 -2.0 23.0 C -1.3 24.3 0.9 24.1 2.7 23.7 C 0.1 25.2 -1.9 26.8 -1.0 28.5 C 0.0 30.1 2.6 29.6 4.7 28.6 L 8.2 34.5 L 39.8 9.2 Z"
+                            fill="url(#{uid}-ear-fur)"
+                            stroke="#9c7ab5"
+                            stroke-width="1.65"
+                            stroke-linejoin="round"
+                            stroke-linecap="round"
+                        />
+                        <path
+                            d="M 30.6 9.0 C 25.4 4.2 17.5 -0.4 12.6 1.7 C 9.2 3.1 7.9 7.6 8.8 11.7 C 7.2 13.0 7.3 15.6 9.3 16.9 C 7.5 18.5 7.6 21.2 9.8 22.3 C 8.4 24.1 9.0 26.5 11.5 27.6 L 16.2 30.4 L 32.8 11.8 Z"
+                            fill="url(#{uid}-ear-inner)"
+                            stroke="#8f72cc"
+                            stroke-width="0.9"
+                            stroke-opacity="0.78"
+                            stroke-linejoin="round"
+                        />
+                    </g>
+                </g>
+
+                <!-- Left anime cheek blush (/////) -->
+                <g stroke="#3f52e2" stroke-width="1.05" stroke-linecap="round" opacity="0.88">
+                    <line x1="17.8" y1="45.6" x2="15.5" y2="49.7" />
+                    <line x1="20.7" y1="44.4" x2="17.5" y2="50.7" />
+                    <line x1="23.6" y1="43.8" x2="19.9" y2="51.4" />
+                    <line x1="26.5" y1="44.2" x2="22.8" y2="51.2" />
+                    <line x1="29.0" y1="45.5" x2="26.1" y2="50.8" />
+                </g>
+
+                <!-- Right anime cheek blush (\\\\\) -->
+                <g transform="translate(100, 0) scale(-1, 1)" stroke="#3f52e2" stroke-width="1.05" stroke-linecap="round" opacity="0.88">
+                    <line x1="17.8" y1="45.6" x2="15.5" y2="49.7" />
+                    <line x1="20.7" y1="44.4" x2="17.5" y2="50.7" />
+                    <line x1="23.6" y1="43.8" x2="19.9" y2="51.4" />
+                    <line x1="26.5" y1="44.2" x2="22.8" y2="51.2" />
+                    <line x1="29.0" y1="45.5" x2="26.1" y2="50.8" />
+                </g>
+
+                <!-- Left black whiskers (bold rounded tapered silhouettes) -->
+                <g fill="#08080c">
+                    <path d="M 12.2 43.2 C 4.4 39.7 -4.6 38.4 -11.5 39.8 C -13.0 40.1 -13.1 42.1 -11.5 42.3 C -4.9 41.3 3.2 42.6 11.4 45.6 C 13.2 46.2 14.0 44.0 12.2 43.2 Z" />
+                    <path d="M 11.6 47.9 C 3.4 47.0 -5.6 47.2 -13.2 48.7 C -14.8 49.0 -14.8 51.1 -13.0 51.3 C -5.6 49.9 3.0 49.7 11.2 50.3 C 13.2 50.5 13.5 48.1 11.6 47.9 Z" />
+                    <path d="M 11.9 52.7 C 3.9 54.0 -4.8 57.1 -11.3 61.6 C -12.7 62.6 -11.7 64.5 -10.1 63.6 C -3.8 59.6 4.4 56.6 12.3 55.2 C 14.1 54.9 13.7 52.4 11.9 52.7 Z" />
+                </g>
+
+                <!-- Right black whiskers (exact horizontal mirror) -->
+                <g transform="translate(100, 0) scale(-1, 1)" fill="#08080c">
+                    <path d="M 12.2 43.2 C 4.4 39.7 -4.6 38.4 -11.5 39.8 C -13.0 40.1 -13.1 42.1 -11.5 42.3 C -4.9 41.3 3.2 42.6 11.4 45.6 C 13.2 46.2 14.0 44.0 12.2 43.2 Z" />
+                    <path d="M 11.6 47.9 C 3.4 47.0 -5.6 47.2 -13.2 48.7 C -14.8 49.0 -14.8 51.1 -13.0 51.3 C -5.6 49.9 3.0 49.7 11.2 50.3 C 13.2 50.5 13.5 48.1 11.6 47.9 Z" />
+                    <path d="M 11.9 52.7 C 3.9 54.0 -4.8 57.1 -11.3 61.6 C -12.7 62.6 -11.7 64.5 -10.1 63.6 C -3.8 59.6 4.4 56.6 12.3 55.2 C 14.1 54.9 13.7 52.4 11.9 52.7 Z" />
+                </g>
+
+                <!-- Subtle glowing purple 4-point sparkle at bottom-left -->
+                <g class="avf-twinkle" filter="url(#{uid}-sparkle-glow)">
+                    <path
+                        d="M 21.5 83.6 Q 22.0 88.9 27.2 89.5 Q 22.0 90.1 21.5 95.4 Q 21.0 90.1 15.8 89.5 Q 21.0 88.9 21.5 83.6 Z"
+                        fill="rgba(167, 139, 250, 0.22)"
+                        stroke="#8b6ed6"
+                        stroke-width="1.35"
+                        stroke-linejoin="round"
+                    />
+                </g>
             </svg>
         {:else if frameId === "sakura"}
             <svg class="avf-svg avf-orbit" viewBox="0 0 120 120">
@@ -152,11 +260,30 @@
         box-shadow: 0 0 14px rgba(125, 211, 252, 0.72);
     }
 
-    /* Cat Ears */
-    .avf-cat_ears .avf-ring {
-        background: linear-gradient(180deg, #ff5c8a, #a855f7);
-        box-shadow: 0 0 12px rgba(255, 92, 138, 0.55);
+    .avf-wrap.avf-cat_ears {
+        inset: 0;
     }
+
+    .avf-cat-svg {
+        position: absolute;
+        left: -22%;
+        top: -22%;
+        width: 144%;
+        height: 144%;
+        overflow: visible;
+        pointer-events: none;
+    }
+
+    @keyframes avfTwinkle {
+        0%, 100% { opacity: 0.78; }
+        50% { opacity: 1; }
+    }
+
+    .avf-twinkle {
+        animation: avfTwinkle 2.6s ease-in-out infinite;
+    }
+
+    /* Cat Ears (Discord-style fluffy ears, no outer ring) */
 
     /* Galaxy */
     .avf-galaxy .avf-ring {

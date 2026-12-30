@@ -2,6 +2,8 @@
     import { onDestroy } from "svelte";
     import CloseIcon from "../../icons/close.svg";
     import Icon from "../elements/Icon.svelte";
+    import AvatarFrame from "../profile/AvatarFrame.svelte";
+    import { selectedAvatarFrame } from "../../avatarFrames.js";
     import {
         watchTogetherStore,
         sendWatchTogetherChat,
@@ -19,6 +21,35 @@
     let syncTimer = null;
 
     export let onRequestSync = null;
+
+    $: wt = $watchTogetherStore;
+    $: effectiveSelfFrame = $selectedAvatarFrame || "none";
+    $: bufferingText = wt.buffering?.length
+        ? `${wt.buffering.map((b) => b.name).join(", ")} буферизует...`
+        : "";
+
+    function getParticipantFrame(p) {
+        if (!p) return "none";
+        if (p.id === wt.selfId) return effectiveSelfFrame;
+        return p.frame || "none";
+    }
+
+    function getParticipantAvatar(p) {
+        if (!p) return "";
+        if (p.id === wt.selfId) return p.avatar || window.anixSession?.avatar || "";
+        return p.avatar || "";
+    }
+
+    function getMessageMeta(msg) {
+        const p = (wt.participants || []).find((u) => u.id === msg.senderId);
+        const avatar = msg.senderId === wt.selfId
+            ? (window.anixSession?.avatar || p?.avatar || msg.senderAvatar || "")
+            : (p?.avatar || msg.senderAvatar || "");
+        const frame = msg.senderId === wt.selfId
+            ? effectiveSelfFrame
+            : (p?.frame || msg.senderFrame || "none");
+        return { avatar, frame };
+    }
 
     async function handleSyncClick() {
         if (syncState === "busy") return;
@@ -52,11 +83,6 @@
             syncLabel = "Синхр.";
         }, 2200);
     }
-
-    $: wt = $watchTogetherStore;
-    $: bufferingText = wt.buffering?.length
-        ? `${wt.buffering.map((b) => b.name).join(", ")} буферизует...`
-        : "";
 
     function isNearBottom(el) {
         if (!el) return true;
@@ -141,13 +167,14 @@
         <div class="wt-pc-header flex-row">
             <div class="flex-column wt-pc-meta">
                 <span class="wt-pc-title">
-                    Чат · {wt.participants.length} в комнате
+                    <span class="wt-pc-dot"></span>
+                    Комната · {wt.participants.length}
                     {#if wt.mode === "guest" && wt.rttMs !== null}
                         <span class="wt-pc-rtt">{wt.rttMs} мс</span>
                     {/if}
                 </span>
                 <button class="wt-pc-code" onclick={copyCode}>
-                    Код: {wt.roomCode} {copied ? "✓" : ""}
+                    Код: #{wt.roomCode} {copied ? "✓" : ""}
                 </button>
             </div>
             <div class="flex-row wt-pc-actions">
@@ -173,14 +200,22 @@
             </div>
         </div>
 
+        <!-- Participant avatars strip with frames -->
         <div class="wt-pc-users flex-row">
             {#each wt.participants as p (p.id)}
-                <span class="wt-pc-pill" class:wt-pc-host={p.isHost}>
-                    {#if p.avatar}
-                        <img src={p.avatar} alt="" class="wt-pc-avatar" />
-                    {/if}
-                    {p.isHost ? "★ " : ""}{p.name}
-                </span>
+                {@const pAvatar = getParticipantAvatar(p)}
+                {@const pFrame = getParticipantFrame(p)}
+                <div class="wt-pc-user-chip flex-row" class:wt-pc-host={p.isHost} title={p.name}>
+                    <div class="wt-pc-av-wrap wt-pc-av-26">
+                        {#if pAvatar}
+                            <img src={pAvatar} alt={p.name} class="wt-pc-av-img" />
+                        {:else}
+                            <span class="wt-pc-av-ph">{(p.name || "?")[0].toUpperCase()}</span>
+                        {/if}
+                        <AvatarFrame frameId={pFrame} />
+                    </div>
+                    <span class="wt-pc-uname">{p.isHost ? "★ " : ""}{p.name}</span>
+                </div>
             {/each}
         </div>
 
@@ -198,17 +233,24 @@
                     {#if msg.type === "system"}
                         <div class="wt-pc-system">{msg.text}</div>
                     {:else}
-                        <div class="wt-pc-msg flex-column" class:wt-pc-self={msg.senderId === wt.selfId}>
-                            <div class="wt-pc-msg-top flex-row">
-                                <span class="wt-pc-sender">
-                                    {#if msg.senderAvatar}
-                                        <img src={msg.senderAvatar} alt="" class="wt-pc-msg-avatar" />
-                                    {/if}
-                                    {msg.senderName}
-                                </span>
-                                <span class="wt-pc-time">{formatTime(msg.timestamp)}</span>
+                        {@const meta = getMessageMeta(msg)}
+                        {@const isSelf = msg.senderId === wt.selfId}
+                        <div class="wt-pc-msg-row flex-row" class:wt-pc-msg-row-self={isSelf}>
+                            <div class="wt-pc-av-wrap wt-pc-av-26">
+                                {#if meta.avatar}
+                                    <img src={meta.avatar} alt={msg.senderName} class="wt-pc-av-img" />
+                                {:else}
+                                    <span class="wt-pc-av-ph">{(msg.senderName || "?")[0].toUpperCase()}</span>
+                                {/if}
+                                <AvatarFrame frameId={meta.frame} />
                             </div>
-                            <span class="wt-pc-text">{msg.text}</span>
+                            <div class="wt-pc-msg flex-column" class:wt-pc-self={isSelf}>
+                                <div class="wt-pc-msg-top flex-row">
+                                    <span class="wt-pc-sender">{msg.senderName}</span>
+                                    <span class="wt-pc-time">{formatTime(msg.timestamp)}</span>
+                                </div>
+                                <span class="wt-pc-text">{msg.text}</span>
+                            </div>
                         </div>
                     {/if}
                 {/each}
@@ -253,17 +295,19 @@
         top: 16px;
         right: 16px;
         bottom: 132px;
-        width: 320px;
+        width: 336px;
         z-index: 25;
-        background: rgba(16, 16, 20, 0.93);
+        background: linear-gradient(180deg, rgba(18, 17, 25, 0.9), rgba(11, 11, 16, 0.92));
+        backdrop-filter: blur(18px);
         border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 14px;
-        padding: 12px;
+        border-radius: 16px;
+        padding: 13px;
         box-sizing: border-box;
-        gap: 8px;
-        color: #fff;
+        gap: 9px;
+        color: #f4f2f8;
         cursor: default;
         overflow: hidden;
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
     }
 
     .wt-pc-header {
@@ -275,26 +319,35 @@
 
     .wt-pc-title {
         font-size: 13px;
-        font-weight: 700;
+        font-weight: 800;
         display: flex;
         align-items: center;
         gap: 6px;
     }
 
+    .wt-pc-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #2ecc71;
+        box-shadow: 0 0 8px rgba(46, 204, 113, 0.85);
+    }
+
     .wt-pc-rtt {
         font-size: 10px;
-        font-weight: 600;
-        color: #7ee36a;
-        background: rgba(82, 182, 40, 0.18);
-        padding: 1px 5px;
-        border-radius: 5px;
+        font-weight: 700;
+        color: #7ee3a2;
+        background: rgba(46, 204, 113, 0.16);
+        padding: 1px 6px;
+        border-radius: 6px;
     }
 
     .wt-pc-code {
         font-size: 11px;
-        color: rgba(255, 255, 255, 0.7);
+        color: rgba(214, 210, 228, 0.72);
         padding: 0;
         text-align: left;
+        letter-spacing: 0.04em;
     }
 
     .wt-pc-code:hover {
@@ -308,85 +361,118 @@
 
     .wt-pc-sync {
         font-size: 11px;
-        font-weight: 600;
+        font-weight: 700;
         color: #fff;
-        background: rgba(255, 255, 255, 0.12);
-        padding: 4px 8px;
-        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 4px 9px;
+        border-radius: 8px;
     }
 
     .wt-pc-sync:hover {
-        background: rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.18);
     }
 
     .wt-pc-sync-ok {
-        background: rgba(82, 182, 40, 0.32) !important;
-        color: #9bf77a !important;
+        background: rgba(46, 204, 113, 0.26) !important;
+        border-color: rgba(46, 204, 113, 0.4) !important;
+        color: #8cf0b2 !important;
     }
 
     .wt-pc-sync-err {
-        background: rgba(210, 40, 40, 0.32) !important;
-        color: #ff9c9c !important;
+        background: rgba(220, 40, 60, 0.26) !important;
+        color: #ff9aab !important;
     }
 
     .wt-pc-close {
         width: 26px;
         height: 26px;
-        border-radius: 7px;
+        border-radius: 8px;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.08);
     }
 
     .wt-pc-close:hover {
-        background: rgba(255, 255, 255, 0.2);
+        background: rgba(255, 62, 112, 0.28);
     }
 
     .wt-pc-users {
         flex-wrap: wrap;
-        gap: 4px;
+        gap: 8px;
         flex-shrink: 0;
-        max-height: 54px;
+        max-height: 82px;
         overflow-y: auto;
+        padding: 8px 6px 4px;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     }
 
-    .wt-pc-pill {
-        font-size: 11px;
-        padding: 2px 7px;
-        border-radius: 99px;
-        background: rgba(255, 255, 255, 0.1);
-        color: rgba(255, 255, 255, 0.88);
-        display: inline-flex;
+    .wt-pc-user-chip {
         align-items: center;
-        gap: 4px;
-    }
-
-    .wt-pc-avatar {
-        width: 15px;
-        height: 15px;
-        border-radius: 50%;
-        object-fit: cover;
-    }
-
-    .wt-pc-msg-avatar {
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        object-fit: cover;
+        gap: 7px;
+        padding: 3px 9px 3px 4px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        overflow: visible;
     }
 
     .wt-pc-host {
-        background: rgba(204, 46, 86, 0.35);
-        color: #ffd1dc;
+        background: rgba(255, 62, 112, 0.18);
+        border-color: rgba(255, 62, 112, 0.35);
+    }
+
+    .wt-pc-av-wrap {
+        position: relative;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: visible;
+    }
+
+    .wt-pc-av-26 {
+        width: 26px;
+        height: 26px;
+    }
+
+    .wt-pc-av-img,
+    .wt-pc-av-ph {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .wt-pc-av-ph {
+        background: linear-gradient(135deg, rgba(255, 62, 112, 0.4), rgba(139, 92, 246, 0.4));
+        color: #fff;
+        font-size: 11px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .wt-pc-uname {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #f0eef7;
+        max-width: 100px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .wt-pc-buffering {
         flex-shrink: 0;
         font-size: 11px;
         color: #ffd57a;
-        background: rgba(223, 150, 14, 0.2);
-        border: 1px solid rgba(223, 150, 14, 0.35);
+        background: rgba(245, 158, 11, 0.18);
+        border: 1px solid rgba(245, 158, 11, 0.35);
         border-radius: 8px;
         padding: 4px 8px;
     }
@@ -405,27 +491,9 @@
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
-        gap: 6px;
-        padding-right: 4px;
+        gap: 9px;
+        padding: 8px 6px;
         scroll-behavior: auto;
-    }
-
-    .wt-pc-messages::-webkit-scrollbar {
-        width: 6px;
-    }
-
-    .wt-pc-messages::-webkit-scrollbar-track {
-        background: rgba(255, 255, 255, 0.05);
-        border-radius: 6px;
-    }
-
-    .wt-pc-messages::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.28);
-        border-radius: 6px;
-    }
-
-    .wt-pc-messages::-webkit-scrollbar-thumb:hover {
-        background: rgba(255, 255, 255, 0.45);
     }
 
     .wt-pc-scroll-down {
@@ -435,7 +503,7 @@
         width: 30px;
         height: 30px;
         border-radius: 50%;
-        background: var(--slider-button-active-color, #cc2e56);
+        background: #ff3e70;
         color: #fff;
         font-weight: 800;
         font-size: 15px;
@@ -447,26 +515,45 @@
 
     .wt-pc-system {
         flex-shrink: 0;
-        font-size: 11px;
-        color: rgba(255, 255, 255, 0.58);
+        font-size: 10.5px;
+        color: rgba(206, 202, 222, 0.68);
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 99px;
+        padding: 2px 9px;
         text-align: center;
+        align-self: center;
+        max-width: 92%;
         word-break: break-word;
     }
 
-    .wt-pc-msg {
+    .wt-pc-msg-row {
         flex-shrink: 0;
+        align-items: flex-end;
+        gap: 8px;
+        max-width: 94%;
+        align-self: flex-start;
+        overflow: visible;
+    }
+
+    .wt-pc-msg-row-self {
+        flex-direction: row-reverse;
+        align-self: flex-end;
+    }
+
+    .wt-pc-msg {
         background: rgba(255, 255, 255, 0.08);
-        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 11px 11px 11px 4px;
         padding: 6px 9px;
         gap: 2px;
-        max-width: 90%;
-        align-self: flex-start;
         box-sizing: border-box;
+        min-width: 0;
     }
 
     .wt-pc-self {
-        align-self: flex-end;
-        background: rgba(204, 46, 86, 0.35);
+        background: rgba(255, 62, 112, 0.28);
+        border-color: rgba(255, 62, 112, 0.36);
+        border-radius: 11px 11px 4px 11px;
     }
 
     .wt-pc-msg-top {
@@ -477,10 +564,7 @@
 
     .wt-pc-sender {
         font-weight: 700;
-        color: rgba(255, 255, 255, 0.85);
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
+        color: #fff;
     }
 
     .wt-pc-time {
@@ -489,6 +573,7 @@
 
     .wt-pc-text {
         font-size: 12.5px;
+        line-height: 1.38;
         white-space: pre-wrap;
         word-break: break-word;
     }
@@ -501,21 +586,21 @@
     .wt-pc-input {
         flex: 1;
         min-width: 0;
-        height: 34px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        height: 36px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
         background: rgba(0, 0, 0, 0.45);
         color: #fff;
-        padding: 0 10px;
+        padding: 0 11px;
         font-size: 12.5px;
     }
 
     .wt-pc-send {
-        width: 34px;
-        height: 34px;
+        width: 36px;
+        height: 36px;
         flex-shrink: 0;
-        border-radius: 8px;
-        background: var(--slider-button-active-color, #cc2e56);
+        border-radius: 10px;
+        background: linear-gradient(135deg, #ff3e70, #cf2655);
         color: #fff;
         font-size: 14px;
         display: flex;

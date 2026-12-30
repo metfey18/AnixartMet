@@ -576,6 +576,7 @@ handle("wt:stopTunnel", () => {
   return { status: tunnelManager.status };
 });
 handle("wt:sendChat", (text) => watchTogether.sendChat(text));
+handle("wt:updateProfile", (patch) => watchTogether.updateProfile(patch));
 handle("wt:sendReaction", (emoji) => watchTogether.sendReaction(emoji));
 handle("wt:sendControl", (payload) => watchTogether.sendControl(payload));
 handle("wt:sendMedia", (payload) => watchTogether.sendMedia(payload));
