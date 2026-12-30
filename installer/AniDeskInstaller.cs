@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("AnixartMet Installer")]
 [assembly: AssemblyDescription("Установщик и обновлятор AnixartMet")]
 [assembly: AssemblyProduct("AnixartMet")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace AniDeskInstaller
 {
@@ -29,8 +29,8 @@ namespace AniDeskInstaller
 
     internal static class BuildInfo
     {
-        public const string BuildId = "1.0.0";
-        public const string DisplayVersion = "AnixartMet v1.0.0";
+        public const string BuildId = "1.0.1";
+        public const string DisplayVersion = "AnixartMet v1.0.1";
         public const string PayloadResourceName = "AnixartMetPayload.7z";
         public const string SevenZrResourceName = "7zr.exe";
         public const string AppSubdir = "app-0.0.1-beta8";

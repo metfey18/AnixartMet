@@ -7,6 +7,7 @@
     import Lottie from "../elements/LazyLottie.svelte";
     import BaseAltButton from "../buttons/BaseAltButton.svelte";
     import ProfileAvatar from "./ProfileAvatar.svelte";
+    import { selectedAvatarFrame } from "../../avatarFrames.js";
 
     import { createEventDispatcher } from "svelte";
     const dispatch = createEventDispatcher();
@@ -32,6 +33,7 @@
                 }}
                 src={profile.avatar}
                 alt={profile.login}
+                frame={isMyProfile ? $selectedAvatarFrame : "none"}
             />
         </div>
         {#if !isMyProfile}

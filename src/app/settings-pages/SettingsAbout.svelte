@@ -1,7 +1,7 @@
 <script>
     import { onMount, onDestroy } from "svelte";
 
-    let currentVersion = "AnixartMet v1.0.0";
+    let currentVersion = "AnixartMet v1.0.1";
     let checking = false;
     let downloading = false;
     let downloadPercent = 0;

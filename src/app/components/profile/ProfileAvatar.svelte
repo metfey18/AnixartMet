@@ -1,4 +1,5 @@
 <script>
+    import AvatarFrame from "./AvatarFrame.svelte";
     export let src, alt;
     export let size = {
         width: 100,
@@ -7,6 +8,7 @@
     export let skeletonZIndex = 0;
     export let isOnline = false;
     export let outlineWidth = 4;
+    export let frame = "none";
 
     let isLoaded = false;
 </script>
@@ -14,6 +16,7 @@
 <div class="profile-avatar" class:avatar-online={isOnline} style="--outline-width: {outlineWidth}px; --width: {size.width}px; --height: {size.height}px; --z-index: {skeletonZIndex}">
     <div class="avatar-skeleton" class:hide={isLoaded}></div>
     <img src="{src}" alt="{alt ?? "Avatar"}" onload={() => (isLoaded = true)} width={size.width} height={size.height} decoding="async" />
+    <AvatarFrame frameId={frame} />
 </div>
 
 <style>

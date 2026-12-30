@@ -671,6 +671,11 @@
         pointer-events: none;
     }
 
+    .has-custom-bg :global(.settings-left-menu) {
+        background-color: color-mix(in srgb, var(--alt-background-color) calc(var(--panel-opacity, 1) * 100%), transparent) !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
     .has-custom-bg :global(.releases-type),
     .has-custom-bg :global(.search-top) {
         background-color: color-mix(in srgb, var(--background-color) calc(max(var(--panel-opacity, 1), 0.78) * 100%), transparent) !important;
@@ -695,6 +700,8 @@
     main.custom-bg-dark :global(.anime-row),
     main.custom-bg-dark :global(.release-card),
     main.custom-bg-dark :global(.collection-row),
+    main.custom-bg-dark :global(.friend),
+    main.custom-bg-dark :global(.friend-skeleton),
     main.custom-bg-dark :global(.bg-settings-card),
     main.custom-bg-dark :global(.mobile-sync-card),
     main.custom-bg-dark :global(.search-box),
@@ -702,9 +709,25 @@
     main.custom-bg-dark :global(.random-home-btn),
     main.custom-bg-dark :global(.s-pill:not(.s-pill-active)),
     main.custom-bg-dark :global(.load-more-btn) {
-        background-color: color-mix(in srgb, #121216 calc(var(--panel-opacity, 0.82) * 100%), transparent) !important;
-        border-color: rgba(255, 255, 255, 0.1) !important;
+        background-color: color-mix(in srgb, #121218 calc(var(--panel-opacity, 0.72) * 100%), transparent) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
         color: var(--main-text-color) !important;
+    }
+
+    main.custom-bg-dark :global(.friends-count) {
+        background-color: rgba(0, 0, 0, 0.36) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--secondary-text-color) !important;
+    }
+
+    main.custom-bg-dark :global(.settings-category.selected-category) {
+        background-color: rgba(255, 62, 112, 0.16) !important;
+        box-shadow: inset 0 0 0 1px rgba(255, 62, 112, 0.3);
+        color: #ffffff !important;
+    }
+
+    main.custom-bg-dark :global(.settings-category:not(.selected-category):hover) {
+        background-color: rgba(255, 255, 255, 0.08) !important;
     }
 
     main.custom-bg-dark :global(.s-sub:not(.s-sub-active)) {
@@ -725,14 +748,26 @@
         color: var(--main-text-color);
     }
 
+    main.custom-bg-light :global(.friend),
+    main.custom-bg-light :global(.friend-skeleton),
     main.custom-bg-light :global(.search-box),
     main.custom-bg-light :global(.search-rnd-btn),
     main.custom-bg-light :global(.random-home-btn),
     main.custom-bg-light :global(.s-pill:not(.s-pill-active)),
     main.custom-bg-light :global(.load-more-btn) {
-        background-color: color-mix(in srgb, #f4f4f7 calc(var(--panel-opacity, 0.82) * 100%), transparent) !important;
-        border-color: rgba(0, 0, 0, 0.14) !important;
+        background-color: color-mix(in srgb, #f4f4f7 calc(var(--panel-opacity, 0.78) * 100%), transparent) !important;
+        border: 1px solid rgba(0, 0, 0, 0.12) !important;
         color: var(--main-text-color) !important;
+    }
+
+    main.custom-bg-light :global(.friends-count) {
+        background-color: rgba(255, 255, 255, 0.55) !important;
+        border: 1px solid rgba(0, 0, 0, 0.08);
+        color: var(--secondary-text-color) !important;
+    }
+
+    main.custom-bg-light :global(.settings-left-menu) {
+        border-right: 1px solid rgba(0, 0, 0, 0.08);
     }
 
     .fullscreen {

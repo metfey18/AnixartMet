@@ -5,7 +5,7 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 
 const GITHUB_REPO = 'metfey18/AnixartMet';
-const CURRENT_VERSION = '1.0.0';
+const CURRENT_VERSION = '1.0.1';
 const CURRENT_VERSION_LABEL = `AnixartMet v${CURRENT_VERSION}`;
 
 function parseVersionTuple(tag) {

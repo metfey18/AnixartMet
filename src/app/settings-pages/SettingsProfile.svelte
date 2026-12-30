@@ -11,6 +11,8 @@
     import ChangePasswordModal from "../components/settings/ChangePasswordModal.svelte";
     import ChangeEmailModal from "../components/settings/ChangeEmailModal.svelte";
     import AvatarCropModal from "../components/settings/AvatarCropModal.svelte";
+    import AvatarFrame from "../components/profile/AvatarFrame.svelte";
+    import { AVATAR_FRAMES, selectedAvatarFrame, setAvatarFrame } from "../avatarFrames.js";
     import AuthPlaceholder from "../pages/AuthPlaceholder.svelte";
     import Preloader from "../components/gui/Preloader.svelte";
 
@@ -129,11 +131,14 @@
         <TitleElement title="Основное" />
         <BlankElement title="Аватарка">
             <div class="avatar-edit-row flex-row">
-                <img
-                    class="avatar-edit-preview"
-                    src={avatarPreview || profileSettings.main?.avatar || window.anixSession?.avatar || "./assets/images/no_image.jpg"}
-                    alt="Аватарка"
-                />
+                <div class="avatar-edit-preview-wrap">
+                    <img
+                        class="avatar-edit-preview"
+                        src={avatarPreview || profileSettings.main?.avatar || window.anixSession?.avatar || "./assets/images/no_image.jpg"}
+                        alt="Аватарка"
+                    />
+                    <AvatarFrame frameId={$selectedAvatarFrame} />
+                </div>
                 <div class="avatar-edit-controls flex-column">
                     <div class="avatar-edit-buttons flex-row">
                         <BaseMainButton
@@ -162,6 +167,33 @@
                 </div>
             </div>
         </BlankElement>
+        <div class="avatar-frames-card flex-column">
+            <div class="avatar-frames-header flex-row">
+                <span class="avatar-frames-title">Рамка аватарки (как в Discord)</span>
+                <span class="avatar-frames-sub">Видна в твоём профиле и боковом меню</span>
+            </div>
+            <div class="avatar-frames-grid">
+                {#each AVATAR_FRAMES as f (f.id)}
+                    {@const active = $selectedAvatarFrame === f.id}
+                    <button
+                        type="button"
+                        class="avatar-frame-item flex-column"
+                        class:avatar-frame-active={active}
+                        onclick={() => setAvatarFrame(f.id)}
+                    >
+                        <div class="avatar-frame-preview-wrap">
+                            <img
+                                class="avatar-frame-preview-img"
+                                src={avatarPreview || profileSettings.main?.avatar || window.anixSession?.avatar || "./assets/images/no_image.jpg"}
+                                alt={f.name}
+                            />
+                            <AvatarFrame frameId={f.id} />
+                        </div>
+                        <span class="avatar-frame-name">{f.name}</span>
+                    </button>
+                {/each}
+            </div>
+        </div>
         <TextboxElement
             title="Никнейм"
             value={profileSettings.login.login}
@@ -408,14 +440,106 @@
         width: 100%;
     }
 
+    .avatar-edit-preview-wrap {
+        position: relative;
+        width: 60px;
+        height: 60px;
+        flex-shrink: 0;
+    }
+
     .avatar-edit-preview {
         width: 60px;
         height: 60px;
         border-radius: 50%;
         object-fit: cover;
-        flex-shrink: 0;
+        display: block;
         border: 2px solid rgba(255, 255, 255, 0.14);
         background: rgba(255, 255, 255, 0.06);
+    }
+
+    .avatar-frames-card {
+        width: 85%;
+        max-width: 760px;
+        margin: 10px 0 18px;
+        padding: 16px 18px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.035);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        gap: 12px;
+    }
+
+    .avatar-frames-header {
+        justify-content: space-between;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .avatar-frames-title {
+        font-size: 14.5px;
+        font-weight: 700;
+        color: var(--main-text-color);
+    }
+
+    .avatar-frames-sub {
+        font-size: 12px;
+        color: var(--third-text-color);
+    }
+
+    .avatar-frames-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+        gap: 10px;
+    }
+
+    .avatar-frame-item {
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px 6px 10px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        cursor: pointer;
+        transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .avatar-frame-item:hover {
+        transform: translateY(-2px);
+        background: rgba(255, 255, 255, 0.07);
+        border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .avatar-frame-active {
+        background: rgba(255, 62, 112, 0.14) !important;
+        border-color: rgba(255, 62, 112, 0.55) !important;
+        box-shadow: 0 0 14px rgba(255, 62, 112, 0.22);
+    }
+
+    .avatar-frame-preview-wrap {
+        position: relative;
+        width: 52px;
+        height: 52px;
+    }
+
+    .avatar-frame-preview-img {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .avatar-frame-name {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--secondary-text-color);
+        text-align: center;
+        line-height: 1.2;
+    }
+
+    .avatar-frame-active .avatar-frame-name {
+        color: #fff;
     }
 
     .avatar-edit-controls {

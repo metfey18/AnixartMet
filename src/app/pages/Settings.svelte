@@ -78,7 +78,8 @@
     }
 
     .selected-category {
-        background-color: var(--select-button-left-color) !important;
+        background-color: var(--accent-soft, rgba(255, 62, 112, 0.16)) !important;
+        box-shadow: inset 0 0 0 1px rgba(255, 62, 112, 0.28);
         color: var(--main-text-color) !important;
     }
 
@@ -95,6 +96,7 @@
         width: 20%;
         min-width: 220px;
         background-color: var(--alt-background-color);
+        border-right: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
         align-items: flex-end;
         overflow-y: auto;
         padding-top: 60px;

@@ -320,8 +320,19 @@
         padding: 0 15px;
         cursor: pointer;
         background-color: var(--alt-background-color);
-        box-shadow: 9px 11px 13px 0px rgba(0, 0, 0, 0.2);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
         justify-content: space-between;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-color 0.2s ease,
+                    box-shadow 0.2s ease;
+    }
+
+    .friend:hover {
+        transform: translateY(-2px);
+        border-color: rgba(255, 110, 148, 0.3);
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32),
+                    0 0 16px rgba(255, 62, 112, 0.12);
     }
 
     .friends-title {
