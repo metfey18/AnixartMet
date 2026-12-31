@@ -541,7 +541,7 @@
             modalComponent={SelectEpisodes}
             showed={showSelectEpisodeModal}
             modalSize={{ width: "1000px", height: "580px" }}
-            modalArgs={r.release}
+            modalArgs={{ ...r.release, highlightEpisodePosition: savedProgress?.episodePosition ?? null }}
             bind:modalTitle={modalSubTitle}
             on:closeModal={() => (showSelectEpisodeModal = false)}
         />

@@ -37,7 +37,8 @@ export async function getEpisodePlayback(url, sourceName, preferredQuality, sign
         }
     }
 
-    const quality = [String(preferredQuality), "720", ...Object.keys(qualities).reverse()]
-        .find((option) => Object.hasOwn(qualities, option));
+    const sortedDesc = Object.keys(qualities).sort((a, b) => Number(b) - Number(a));
+    const quality = [String(preferredQuality || ""), "2160", "1440", "1080", "720", ...sortedDesc]
+        .find((option) => option && Object.hasOwn(qualities, option));
     return quality === undefined ? null : { qualities, quality, ...qualities[quality] };
 }

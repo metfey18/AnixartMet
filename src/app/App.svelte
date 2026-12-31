@@ -634,7 +634,7 @@
         margin-top: 22px;
         position: relative;
         background-color: var(--background-color);
-        overflow: hidden;
+        overflow: clip;
     }
 
     .has-custom-bg {
@@ -781,9 +781,10 @@
     }
 
     #viewport {
+        flex: 1 1 0;
+        min-width: 0;
         overflow-y: auto;
-        overflow-x: hidden;
-        width: 100vw;
+        overflow-x: clip;
         z-index: 0;
         position: relative;
     }

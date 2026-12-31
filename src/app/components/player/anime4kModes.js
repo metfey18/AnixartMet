@@ -21,6 +21,12 @@ import {
     ModeC,
 } from "anime4k-webgpu";
 
+const PRESET_CLASSES = new Set([ModeA, ModeB, ModeC, ModeAA, ModeBB, ModeCA]);
+
+export function isPresetClass(PipelineClass) {
+    return PRESET_CLASSES.has(PipelineClass);
+}
+
 export const upscaleModeMap = {
     0: DoG,
     1: BilateralMean,
@@ -43,3 +49,41 @@ export const upscaleModeMap = {
     18: ModeBB,
     19: ModeCA,
 };
+
+// Composite multi-stage pipelines tuned for 480p/720p streaming anime (Kodik/Libria)
+export function resolveUpscaleStages(mode, customPipeline) {
+    const m = Number(mode);
+    let classes;
+    switch (m) {
+        case 20: // Ultra 720p -> 4K: CNNx2UL + GANUUL restore
+            classes = [CNNx2UL, GANUUL];
+            break;
+        case 21: // Cinema Clean: Bilateral denoise + ModeA+A
+            classes = [BilateralMean, ModeAA];
+            break;
+        case 22: // Denoise + Restore: Bilateral + CNNUL
+            classes = [BilateralMean, CNNUL];
+            break;
+        case 23: // CAS Only (AMD Contrast Adaptive Sharpening, ultra-fast)
+            classes = [];
+            break;
+        case 99: { // Custom 3-stage user preset
+            classes = [];
+            for (const step of [customPipeline?.stage1, customPipeline?.stage2, customPipeline?.stage3]) {
+                if (step !== null && step !== undefined && step !== "" && Number(step) !== -1) {
+                    const cls = upscaleModeMap[Number(step)];
+                    if (cls) classes.push(cls);
+                }
+            }
+            break;
+        }
+        default: {
+            classes = [upscaleModeMap[m] || ModeB];
+            break;
+        }
+    }
+    return classes.map((PipelineClass) => ({
+        PipelineClass,
+        isPreset: PRESET_CLASSES.has(PipelineClass),
+    }));
+}

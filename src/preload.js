@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('playerTools', {
   saveScreenshot: (payload) => ipcRenderer.invoke('player:saveScreenshot', payload),
   captureFrame: (payload) => ipcRenderer.invoke('player:captureFrame', payload),
   fetchImageDataUrl: (url) => ipcRenderer.invoke('player:fetchImageDataUrl', url),
+  getSkipTimes: (payload) => ipcRenderer.invoke('player:getSkipTimes', payload),
 });
 
 contextBridge.exposeInMainWorld('appearance', {

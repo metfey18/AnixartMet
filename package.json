@@ -1,6 +1,6 @@
 {
   "name": "anidesk",
-  "version": "1.0.2",
+  "version": "1.0.8",
   "description": "AnixartMet — desktop client for Anixart",
   "main": "./src/main.js",
   "scripts": {

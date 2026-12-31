@@ -23,7 +23,27 @@
     let resolvingPlayback = false;
     let playbackLookup;
     let savedPositions = getPositionsMapForRelease(args?.id);
+    let highlightEpisodePosition = args?.highlightEpisodePosition ?? (() => {
+        let bestPos = null;
+        let bestTs = 0;
+        for (const [pos, entry] of Object.entries(savedPositions || {})) {
+            const ts = Number(entry?.updatedAt || 0);
+            if (ts >= bestTs) {
+                bestTs = ts;
+                bestPos = Number(pos);
+            }
+        }
+        return bestPos;
+    })();
     let backgroundModal = document.querySelector(".modal-background");
+
+    function scrollToHighlighted(node, isTarget) {
+        if (isTarget) {
+            requestAnimationFrame(() => {
+                setTimeout(() => node?.scrollIntoView?.({ block: "center", behavior: "smooth" }), 120);
+            });
+        }
+    }
 
     anixApi.episode.types(args.id).then((v) => {
         if (selectionRequest !== 0) return;
@@ -160,12 +180,21 @@
 
 {#snippet baseCard(x, clickCallback)}
     {@const saved = savedPositions[String(x.position)]}
+    {@const isHighlighted = highlightEpisodePosition != null && Number(x.position) === Number(highlightEpisodePosition)}
     {@const pct = saved && saved.duration > 0 ? Math.min(100, Math.round((saved.currentTime / saved.duration) * 100)) : 0}
-    <button class="base-card" onclick={clickCallback}>
+    <button
+        class="base-card"
+        class:base-card-highlight={isHighlighted}
+        use:scrollToHighlighted={isHighlighted}
+        onclick={clickCallback}
+    >
         <div class="base-card-name">
             {x.name}
         </div>
         <div class="right-menu flex-row">
+            {#if isHighlighted}
+                <span class="resume-highlight-badge">Продолжить</span>
+            {/if}
             {#if saved}
                 <span class="saved-time-badge">
                     {utils.returnFormatedTime(saved.currentTime)}{saved.duration > 0 ? ` / ${utils.returnFormatedTime(saved.duration)}` : ""}
@@ -324,6 +353,23 @@
 
     .base-card:hover {
         background-color: var(--select-button-color);
+    }
+
+    .base-card-highlight {
+        background: rgba(255, 62, 112, 0.14);
+        border: 1px solid rgba(255, 62, 112, 0.52);
+        box-shadow: 0 0 14px rgba(255, 62, 112, 0.22);
+    }
+
+    .resume-highlight-badge {
+        font-size: 11px;
+        font-weight: 700;
+        color: #fff;
+        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        padding: 2px 8px;
+        border-radius: 6px;
+        margin-right: 8px;
+        white-space: nowrap;
     }
 
     .base-card-name {

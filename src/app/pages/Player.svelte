@@ -36,12 +36,12 @@
     import { playerSettingsStore } from "../components/stores/pageHistory.js";
     import utils from "../utils";
 
-    let anime4kModesPromise = null;
-    function loadAnime4kModes() {
-        if (!anime4kModesPromise) {
-            anime4kModesPromise = import("../components/player/anime4kModes.js").then((m) => m.upscaleModeMap);
+    let anime4kModulePromise = null;
+    function loadAnime4kModule() {
+        if (!anime4kModulePromise) {
+            anime4kModulePromise = import("../components/player/anime4kModes.js");
         }
-        return anime4kModesPromise;
+        return anime4kModulePromise;
     }
 
     let hlsScriptPromise = null;
@@ -104,6 +104,7 @@
         playingSettings = value;
     });
 
+    let upscaleSession;
     const upscaleSettingsRaw = localStorageWritable(
         "upscaleSettings",
         utils.upscaleDefaultSettings,
@@ -111,12 +112,15 @@
 
     const unsubscribeUpscaleSettings = upscaleSettingsRaw.subscribe((value) => {
         upscaleSettings = value;
+        upscaleSession?.updateAdjustments?.({
+            sharpness: Number(value?.sharpness ?? 35) / 100,
+            vibrance: Number(value?.vibrance ?? 0) / 100,
+        });
     });
 
     let upscaleEnabled = upscaleSettings.enabled;
     let upscaleVisible = false;
     let isPip = false;
-    let upscaleSession;
     let mediaSession;
     let mediaStartupTimeout;
     let episodeLookup;
@@ -126,6 +130,68 @@
     let streamFormat;
     let autoplayBlocked = false;
     let destroyed = false;
+
+    // Marked OP/ED skip state
+    let skipTimes = null;
+    let activeSkipPrompt = null;
+    let skipToast = "";
+    let skipToastTimer = null;
+    let opSkipped = false;
+    let edSkipped = false;
+    let skipLookupId = 0;
+
+    function showSkipToast(text) {
+        skipToast = text;
+        clearTimeout(skipToastTimer);
+        skipToastTimer = setTimeout(() => (skipToast = ""), 2200);
+    }
+
+    function skipSegment(type) {
+        const seg = skipTimes?.[type];
+        if (!seg || !video) return;
+        const target = Math.min(video.duration || seg.end, seg.end);
+        video.currentTime = target;
+        if (type === "op") opSkipped = true;
+        if (type === "ed") edSkipped = true;
+        activeSkipPrompt = null;
+        if (video.duration > 0) progressPercent = (target / video.duration) * 100;
+        currentTime = utils.returnFormatedTime(target);
+        notifyUserSeek(target, "skip");
+        showSkipToast(type === "op" ? "Опенинг пропущен" : "Эндинг пропущен");
+    }
+
+    function seekByStep(deltaSec) {
+        if (!video) return;
+        const next = Math.max(0, Math.min(video.duration || Infinity, video.currentTime + deltaSec));
+        video.currentTime = next;
+        if (video.duration > 0) progressPercent = (next / video.duration) * 100;
+        currentTime = utils.returnFormatedTime(next);
+        notifyUserSeek(next, "seek");
+    }
+
+    async function loadSkipTimesForEpisode(release, episode, source) {
+        const reqId = ++skipLookupId;
+        skipTimes = null;
+        activeSkipPrompt = null;
+        opSkipped = false;
+        edSkipped = false;
+        if (!release || !episode) return;
+        try {
+            const res = await window.playerTools?.getSkipTimes?.({
+                releaseId: release.id,
+                titleRu: release.title_ru || "",
+                titleOriginal: release.title_original || "",
+                year: release.year ?? null,
+                sourceName: source?.name || "",
+                episodeUrl: episode.url || "",
+                episodePosition: episode.position,
+            });
+            if (reqId !== skipLookupId || destroyed) return;
+            skipTimes = res || null;
+        } catch {
+            if (reqId === skipLookupId) skipTimes = null;
+        }
+    }
 
     async function changeUpscale(enabled) {
         upscaleEnabled = enabled;
@@ -596,7 +662,9 @@
 
     function stopMedia() {
         mediaSession?.abort();
+        skipLookupId++;
         clearTimeout(mediaStartupTimeout);
+        clearTimeout(skipToastTimer);
         stopUpscale();
         const previousHls = hls;
         hls = null;
@@ -752,6 +820,7 @@
 
         const sourceId = source?.id ?? episode.source_id;
         syncEpisodeToAnixart(release, sourceId, episode.position);
+        loadSkipTimesForEpisode(release, episode, source);
 
         analytics.trackEvent("play_anime", {
             source: source?.name,
@@ -855,11 +924,13 @@
         if (isPip || !upscaleEnabled || !avaliableGPU || !canvas || !video?.videoWidth ||
             video.readyState < video.HAVE_CURRENT_DATA || mediaSession?.signal.aborted) return;
 
-        const size = `${video.videoWidth}x${video.videoHeight}`;
+        const targetRes = upscaleSettings.targetRes || "auto";
+        const modeKey = `${upscaleSettings.mode}|${targetRes}|${JSON.stringify(upscaleSettings.customPipeline || {})}`;
+        const size = `${video.videoWidth}x${video.videoHeight}|${modeKey}`;
         if (upscaleSession?.size === size) return;
         stopUpscale();
         const controller = new AbortController();
-        upscaleSession = { controller, size };
+        upscaleSession = { controller, size, updateAdjustments: null };
 
         function onError(error) {
             if (controller.signal.aborted) return;
@@ -869,15 +940,22 @@
         }
 
         try {
-            const modeMap = await loadAnime4kModes();
+            const { resolveUpscaleStages } = await loadAnime4kModule();
             if (controller.signal.aborted) return;
-            await renderAnime4K(video, canvas, modeMap[upscaleSettings.mode], {
+            const stages = resolveUpscaleStages(upscaleSettings.mode, upscaleSettings.customPipeline);
+            const handle = await renderAnime4K(video, canvas, stages, {
                 signal: controller.signal,
+                sharpness: (Number(upscaleSettings.sharpness ?? 35)) / 100,
+                vibrance: (Number(upscaleSettings.vibrance ?? 0)) / 100,
+                targetRes,
                 onFrame: () => {
                     upscaleVisible = true;
                 },
                 onError,
             });
+            if (handle && !controller.signal.aborted && upscaleSession?.controller === controller) {
+                upscaleSession.updateAdjustments = handle.updateAdjustments;
+            }
         } catch (err) {
             onError(err);
         }
@@ -1005,18 +1083,19 @@
                             break;
 
                         case "hotkeyForward":
-                            video.currentTime += 10;
-                            notifyUserSeek(video.currentTime, "seek");
+                            seekByStep(Number(playingSettings.seekStep ?? 10));
                             break;
 
                         case "hotkeyBackward":
-                            video.currentTime -= 10;
-                            notifyUserSeek(video.currentTime, "seek");
+                            seekByStep(-Number(playingSettings.seekStep ?? 10));
                             break;
 
                         case "hotkeySkipOpening":
-                            video.currentTime += 85;
-                            notifyUserSeek(video.currentTime, "skip");
+                            if (skipTimes?.op && video.currentTime >= skipTimes.op.start - 5 && video.currentTime < skipTimes.op.end - 2) {
+                                skipSegment("op");
+                            } else {
+                                seekByStep(Number(playingSettings.skipOpeningSeconds ?? 85));
+                            }
                             break;
 
                         case "hotkeyNextEpisode":
@@ -1159,6 +1238,26 @@
                 const nextPct = (video.currentTime / video.duration) * 100;
                 if (!Number.isFinite(progressPercent) || Math.abs(nextPct - progressPercent) >= 0.05) {
                     progressPercent = nextPct;
+                }
+            }
+            if (skipTimes && !isScrubbing && !pendingEpisode) {
+                const t = video.currentTime;
+                const inOp = skipTimes.op && t >= skipTimes.op.start && t < skipTimes.op.end - 2;
+                const inEd = skipTimes.ed && t >= skipTimes.ed.start && t < skipTimes.ed.end - 2;
+                if (inOp) {
+                    if (playingSettings.autoSkipIntro && !opSkipped) {
+                        skipSegment("op");
+                    } else {
+                        activeSkipPrompt = "op";
+                    }
+                } else if (inEd) {
+                    if (playingSettings.autoSkipOutro && !edSkipped) {
+                        skipSegment("ed");
+                    } else {
+                        activeSkipPrompt = "ed";
+                    }
+                } else {
+                    activeSkipPrompt = null;
                 }
             }
             persistCurrentPosition(false);
@@ -1495,6 +1594,13 @@
         {playbackRate}
         onUserSeek={notifyUserSeek}
         onTakeScreenshot={takeScreenshot}
+        {skipTimes}
+        {activeSkipPrompt}
+        {skipToast}
+        skipOpeningSeconds={Number(playingSettings.skipOpeningSeconds ?? 85)}
+        seekStep={Number(playingSettings.seekStep ?? 10)}
+        onSkipSegment={skipSegment}
+        onSeekByStep={seekByStep}
         onSendReaction={sendWatchTogetherReaction}
         aspectRatio={utils.aspectRatioValues.find(
             (x) => x.value == playerSettings.defaultAspectRatio,
@@ -1520,8 +1626,6 @@
             class="player-canvas {aspectRatio}"
             class:waiting-for-frame={!upscaleVisible || isPip}
             bind:this={canvas}
-            width={screen.width}
-            height={screen.height}
         ></canvas>
     {/if}
     <video

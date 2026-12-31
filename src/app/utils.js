@@ -45,6 +45,10 @@ module.exports = {
         defaultSource: null,
         disableHistory: false,
         rememberSelection: true,
+        autoSkipIntro: false,
+        autoSkipOutro: false,
+        skipOpeningSeconds: 85,
+        seekStep: 10,
         lastDubberId: null,
         lastDubberName: null,
         lastSourceId: null,
@@ -53,7 +57,11 @@ module.exports = {
 
     upscaleDefaultSettings: {
         enabled: false,
-        mode: 15
+        mode: 20,
+        sharpness: 35,
+        vibrance: 0,
+        targetRes: "auto",
+        customPipeline: { stage1: 1, stage2: 11, stage3: 7 },
     },
 
     endpointValues: [
@@ -90,8 +98,10 @@ module.exports = {
     ],
 
     qualityValues: [
-        { label: "1080p", value: 1080 },
-        { label: "720p", value: 720 },
+        { label: "2160p (4K, если доступно)", value: 2160 },
+        { label: "1440p (2K, если доступно)", value: 1440 },
+        { label: "1080p (Full HD)", value: 1080 },
+        { label: "720p (HD)", value: 720 },
         { label: "480p", value: 480 },
         { label: "360p", value: 360 }
     ],
@@ -128,6 +138,11 @@ module.exports = {
     ],
 
     upscaleValues: [
+        { label: "AnixartMet Ultra [CNNx2UL + GANUUL]", value: 20, description: "Флагманский 2-этапный апскейл: идеально превращает 720p Kodik в чёткие 1440p/4K." },
+        { label: "Cinema Clean [Bilateral + ModeA+A]", value: 21, description: "Сначала убирает шум сжатия Kodik, затем применяет ModeA+A + резкость CAS." },
+        { label: "Denoise + Restore [Bilateral + CNNUL]", value: 22, description: "Мягкая очистка артефактов и восстановление контуров для 480p/720p серий." },
+        { label: "CAS Only [Лёгкий и быстрый]", value: 23, description: "Только AMD FidelityFX CAS — заметно повышает чёткость почти без нагрузки на GPU." },
+        { label: "Пользовательский пресет [3 шага]", value: 99, description: "Собственная цепочка фильтров из раздела ниже." },
         { label: "ModeA [Preset]", value: 14, description: "Быстрый пресет с умеренным восстановлением и апскейлом." },
         { label: "ModeB [Preset]", value: 15, description: "Сбалансированный пресет с акцентом на детализацию." },
         { label: "ModeC [Preset]", value: 16, description: "Качественный пресет с более агрессивным улучшением." },

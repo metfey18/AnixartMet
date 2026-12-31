@@ -93,7 +93,7 @@
                 >
                     ← Назад
                 </button>
-                {#each Object.keys(currentSettings.avaliableQuality).reverse() as option}
+                {#each Object.keys(currentSettings.avaliableQuality).sort((a, b) => Number(b) - Number(a)) as option}
                     <button
                         class="player-settings-element"
                         onclick={() => {
@@ -102,7 +102,7 @@
                             page = 0;
                         }}
                     >
-                        {option === "unknown" ? "Не указано" : `${option}p`}
+                        {option === "unknown" ? "Не указано" : `${option}p`}{String(currentSettings.currentQuality) === String(option) ? "  ✓" : ""}
                     </button>
                 {/each}
             </div>
@@ -170,9 +170,13 @@
 
 <style>
     .player-settings {
-        background-color: var(--background-color);
-        width: 250px;
-        border-radius: 15px;
+        background: rgba(16, 15, 23, 0.9);
+        backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.58);
+        width: 260px;
+        border-radius: 16px;
+        padding: 6px 0;
         display: flex;
         flex-direction: row;
         align-items: center;
@@ -181,32 +185,34 @@
     }
 
     .btn-title {
-        font-weight: bold;
+        font-weight: 700;
+        color: #f4f2f8;
     }
 
     .page {
-        width: 250px !important;
+        width: 260px !important;
         height: 100% !important;
-        min-width: 250px !important;
+        min-width: 260px !important;
         display: flex;
         flex-direction: column;
     }
 
     .player-settings-element {
         height: 40px;
-        font-size: 14px;
-        color: var(--main-text-color);
+        font-size: 13.5px;
+        color: #ece9f4;
         text-align: left;
-        padding: 0 10px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         width: 100%;
-        padding: 0 15px;
+        padding: 0 16px;
         box-sizing: border-box;
+        transition: background 0.14s ease, color 0.14s ease;
     }
 
     .player-settings-element:hover {
-        background-color: var(--alt-background-color);
+        background: rgba(255, 62, 112, 0.18);
+        color: #fff;
     }
 </style>

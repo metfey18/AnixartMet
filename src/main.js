@@ -709,6 +709,105 @@ handle("player:captureFrame", async ({ rect, filename } = {}) => {
   return await saveNativeImageScreenshot(img, filename);
 });
 
+// OP/ED skip timestamps lookup via AniLiberty API (fast, works across Kodik/Sibnet/Libria; no tokens sent)
+const skipTimesCache = new Map(); // key -> { ts, episodes }
+
+function normalizeAnimeTitle(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^a-zа-я0-9]+/gi, ' ')
+    .trim();
+}
+
+async function fetchJsonSafe(url, timeoutMs = 4500) {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'User-Agent': 'AnixartMet/1.0.5' },
+  });
+  if (!res.ok) return null;
+  return await res.json();
+}
+
+handle("player:getSkipTimes", async ({ releaseId, titleRu, titleOriginal, year, sourceName, episodeUrl, episodePosition } = {}) => {
+  const epPos = Number(episodePosition);
+  if (!Number.isInteger(epPos) || epPos < 1) return null;
+
+  try {
+    let libriaId = null;
+    if ((sourceName === 'Libria' || sourceName === 'Liberty') && typeof episodeUrl === 'string') {
+      try {
+        const parsed = new URL(episodeUrl);
+        const idParam = parsed.searchParams.get('id');
+        if (idParam && /^\d+$/.test(idParam)) libriaId = idParam;
+      } catch {}
+    }
+
+    const cacheKey = libriaId ? `lib:${libriaId}` : `rel:${releaseId || normalizeAnimeTitle(titleRu || titleOriginal)}`;
+    let cached = skipTimesCache.get(cacheKey);
+    if (!cached || Date.now() - cached.ts > 60 * 60 * 1000) {
+      if (!libriaId) {
+        const candidates = [titleRu, titleOriginal].filter((t) => typeof t === 'string' && t.trim().length >= 2);
+        const wantRu = normalizeAnimeTitle(titleRu);
+        const wantOrig = normalizeAnimeTitle(titleOriginal);
+        const wantYear = year ? Number(year) : null;
+
+        for (const q of candidates) {
+          const searchRes = await fetchJsonSafe(
+            `https://aniliberty.top/api/v1/anime/catalog/releases?f[search]=${encodeURIComponent(q.trim())}&limit=5`,
+            4000
+          ).catch(() => null);
+          const list = Array.isArray(searchRes?.data) ? searchRes.data : [];
+          if (!list.length) continue;
+
+          const exact = list.find((item) => {
+            const m = normalizeAnimeTitle(item?.name?.main);
+            const e = normalizeAnimeTitle(item?.name?.english);
+            const titleMatch = (wantRu && m === wantRu) || (wantOrig && (e === wantOrig || m === wantOrig));
+            const yearOk = !wantYear || !item?.year || Math.abs(Number(item.year) - wantYear) <= 1;
+            return titleMatch && yearOk;
+          });
+          if (exact?.id) {
+            libriaId = String(exact.id);
+            break;
+          }
+        }
+      }
+
+      if (!libriaId) {
+        skipTimesCache.set(cacheKey, { ts: Date.now(), episodes: null });
+        return null;
+      }
+
+      const relRes = await fetchJsonSafe(`https://aniliberty.top/api/v1/anime/releases/${libriaId}`, 4500).catch(() => null);
+      const episodes = Array.isArray(relRes?.episodes) ? relRes.episodes : null;
+      cached = { ts: Date.now(), episodes };
+      skipTimesCache.set(cacheKey, cached);
+      if (skipTimesCache.size > 150) {
+        const firstKey = skipTimesCache.keys().next().value;
+        skipTimesCache.delete(firstKey);
+      }
+    }
+
+    if (!cached?.episodes) return null;
+    const ep = cached.episodes.find((item) => Number(item?.ordinal) === epPos);
+    if (!ep) return null;
+
+    const toSeg = (seg) => {
+      if (!seg || typeof seg.start !== 'number' || typeof seg.stop !== 'number') return null;
+      if (!Number.isFinite(seg.start) || !Number.isFinite(seg.stop) || seg.stop <= seg.start + 3) return null;
+      return { start: seg.start, end: seg.stop };
+    };
+
+    const op = toSeg(ep.opening);
+    const ed = toSeg(ep.ending);
+    if (!op && !ed) return null;
+    return { op, ed };
+  } catch {
+    return null;
+  }
+});
+
 handle("winApi:showScreenshotFolder", (filePath) => {
   if (typeof filePath === 'string' && fs.existsSync(filePath)) {
     const resolvedFile = path.resolve(filePath).toLowerCase();
