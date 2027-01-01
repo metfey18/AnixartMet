@@ -1,9 +1,18 @@
 import './app.css';
-import App from './App.svelte';
-import { mount } from 'svelte';
+import './mobile/mobile.css';
 
-mount(App, {
-    target: document.body
-});
+async function bootstrap() {
+    if (typeof window !== 'undefined' && !window.anixartBridge) {
+        const { installMobileBridge } = await import('./mobile/mobileBridge.js');
+        installMobileBridge();
+    }
+    const [{ default: App }, { mount }] = await Promise.all([
+        import('./App.svelte'),
+        import('svelte'),
+    ]);
+    mount(App, {
+        target: document.body,
+    });
+}
 
-export default App;
+bootstrap();

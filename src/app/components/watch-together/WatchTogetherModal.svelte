@@ -30,7 +30,7 @@
     const ADDR_KEY = "wt_last_address";
     const PORT_KEY = "wt_last_port";
 
-    let tab = "host"; // "host" | "join"
+    let tab = typeof window !== "undefined" && window.__ANIXARTMET_MOBILE__ ? "join" : "host"; // "host" | "join"
     let roomTab = "chat"; // "chat" | "suggestions" | "friends"
     let nickname = localStorage.getItem(NICK_KEY) || "";
     let selfLogin = "";

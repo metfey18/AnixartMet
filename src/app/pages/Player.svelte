@@ -830,11 +830,21 @@
         }
     }
 
+    function toggleMobileHud() {
+        if (isHidden) {
+            hideOnIdle();
+        } else {
+            if (timeout) clearTimeout(timeout);
+            isHidden = true;
+        }
+    }
+
     const unsubscribeFullscreen = elecWindow.onFullscreenChange((state) => {
         isFullscreen = state;
     });
 
     document.addEventListener("mousemove", hideOnIdle);
+    document.addEventListener("touchstart", hideOnIdle, { passive: true });
 
     onMount(() => {
         init().catch(error => {
@@ -1762,6 +1772,10 @@
         unsubscribeWtMedia?.();
         unsubscribeWtReaction?.();
         document.removeEventListener("mousemove", hideOnIdle);
+        document.removeEventListener("touchstart", hideOnIdle);
+        if (window.__ANIXARTMET_MOBILE__ && isFullscreen) {
+            elecWindow.exitFullscreen().catch?.(() => {});
+        }
         if (video) {
             video.removeEventListener("enterpictureinpicture", handlePlayerEnterPip);
             video.removeEventListener("leavepictureinpicture", handlePlayerLeavePip);
@@ -1895,6 +1909,7 @@
         onPlayNextNow={playNextEpisodeNow}
         onCancelNextCountdown={cancelNextCountdown}
         {switchToast}
+        onToggleMobileHud={toggleMobileHud}
         onSendReaction={sendWatchTogetherReaction}
         aspectRatio={utils.aspectRatioValues.find(
             (x) => x.value == playerSettings.defaultAspectRatio,

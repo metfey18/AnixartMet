@@ -392,6 +392,14 @@ function createWindow() {
     mainWindow?.webContents.send('window:fullscreenChanged', false);
   });
 
+  mainWindow.on('maximize', () => {
+    mainWindow?.webContents.send('window:maximizedChanged', true);
+  });
+
+  mainWindow.on('unmaximize', () => {
+    mainWindow?.webContents.send('window:maximizedChanged', false);
+  });
+
   mainWindow.on('closed', function () {
     mainWindow = null
   });
@@ -455,6 +463,10 @@ handle("window:maximize", () => {
   } else {
     mainWindow.maximize();
   }
+});
+
+handle("window:isMaximized", () => {
+  return Boolean(mainWindow?.isMaximized());
 });
 
 handle("window:close", () => {

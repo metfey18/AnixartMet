@@ -1,6 +1,7 @@
 <script>
     import TitleBar from "./components/gui/TitleBar.svelte";
     import LeftMenu from "./components/gui/LeftMenu.svelte";
+    import MobileShell from "./mobile/MobileShell.svelte";
     import HomePage from "./pages/Home.svelte";
     import anixartBridgeConfig from "../anixartBridge";
     import MetaInfo from "./components/gui/MetaInfo.svelte";
@@ -465,15 +466,23 @@
             })
             .catch(console.error);
     }
+    const isMobileRuntime = Boolean(window.__ANIXARTMET_MOBILE__);
     $: isPlayerActive = Boolean(views && viewInfo.viewportComponent === views[11]);
 </script>
 
 <main
     class:custom-bg-dark={isBgDark}
     class:custom-bg-light={isBgLight}
+    class:mobile-player-mode={isMobileRuntime && isPlayerActive}
     style="--panel-opacity: {customBg.url ? customBg.panelOpacity / 100 : 1}"
 >
-    {#if !isFullscreen}
+    {#if isMobileRuntime}
+        <MobileShell
+            {views}
+            viewportComponent={viewInfo.viewportComponent}
+            {isPlayerActive}
+        />
+    {:else if !isFullscreen}
         <TitleBar />
     {/if}
     <div

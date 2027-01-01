@@ -1,7 +1,19 @@
 <script>
+    import { onMount } from "svelte";
     import { pageHistory } from "../stores/pageHistory.js";
 
     $: history = $pageHistory;
+    let isMaximized = false;
+
+    onMount(() => {
+        window.titleBarAPI?.isMaximized?.().then((state) => {
+            isMaximized = Boolean(state);
+        }).catch(() => {});
+        const unsub = window.titleBarAPI?.onMaximizedChange?.((state) => {
+            isMaximized = Boolean(state);
+        });
+        return () => unsub?.();
+    });
 
     function backToHistory() {
         if (history.length > 0) {
@@ -54,24 +66,52 @@
     >
     <button
         class="title-bar-maximize button-title-bar"
-        aria-label="Развернуть"
+        aria-label={isMaximized ? "Восстановить" : "Развернуть"}
         onclick={() => titleBarAPI.maximize()}
-        ><svg
-            aria-hidden="true"
-            role="img"
-            width="12"
-            height="12"
-            viewBox="0 0 12 12"
-            ><rect
-                width="9"
-                height="9"
-                x="1.5"
-                y="1.5"
-                fill="none"
-                stroke="currentColor"
-            ></rect></svg
-        ></button
     >
+        {#if isMaximized}
+            <svg
+                aria-hidden="true"
+                role="img"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+            >
+                <path
+                    d="M3.5 3.5V1.5H10.5V8.5H8.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1"
+                ></path>
+                <rect
+                    width="7"
+                    height="7"
+                    x="1.5"
+                    y="3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1"
+                ></rect>
+            </svg>
+        {:else}
+            <svg
+                aria-hidden="true"
+                role="img"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+            >
+                <rect
+                    width="9"
+                    height="9"
+                    x="1.5"
+                    y="1.5"
+                    fill="none"
+                    stroke="currentColor"
+                ></rect>
+            </svg>
+        {/if}
+    </button>
     <button
         class="title-bar-close button-title-bar"
         aria-label="Закрыть"

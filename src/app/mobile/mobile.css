@@ -1,0 +1,276 @@
+/* Scoped strictly to mobile Capacitor / mobile runtime — zero impact on Desktop Electron */
+
+html.is-mobile-app,
+html.is-mobile-app body {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html.is-mobile-app .title-bar,
+html.is-mobile-app .left-menu {
+    display: none !important;
+}
+
+html.is-mobile-app .main-content {
+    margin-top: 0 !important;
+    height: 100dvh !important;
+    width: 100vw !important;
+}
+
+html.is-mobile-app main:not(.mobile-player-mode) #viewport {
+    padding-top: calc(52px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+}
+
+html.is-mobile-app .update-toast {
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 12px;
+    right: 12px !important;
+    justify-content: space-between;
+}
+
+/* Home & Bookmarks sticky bars below mobile topbar */
+html.is-mobile-app .releases-type {
+    padding: 8px 10px !important;
+    gap: 8px !important;
+}
+
+html.is-mobile-app .random-home-btn {
+    padding: 0 11px !important;
+    font-size: 12px !important;
+}
+
+/* Compact release cards on phone screens */
+html.is-mobile-app anime-full-row-card {
+    margin: 6px 10px !important;
+    padding: 10px 12px !important;
+    border-radius: 16px !important;
+}
+
+html.is-mobile-app .full-row-anime-poster {
+    --poster-scale: calc(0.74 * var(--release-scale, 1)) !important;
+    margin-right: 13px !important;
+}
+
+html.is-mobile-app anime-full-row-card .anime-item-title {
+    font-size: calc(15.5px * (0.55 + 0.45 * var(--release-scale, 1))) !important;
+}
+
+html.is-mobile-app anime-full-row-card .anime-item-description {
+    -webkit-line-clamp: 4 !important;
+    line-clamp: 4 !important;
+    font-size: 12.5px !important;
+    line-height: 1.42 !important;
+}
+
+/* Collection cards stack cleanly on narrow phones */
+html.is-mobile-app collection-full-row-card {
+    flex-direction: column !important;
+    margin: 10px 12px !important;
+    gap: 10px;
+}
+
+html.is-mobile-app .full-row-collection-poster img {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+html.is-mobile-app .collection-info {
+    margin-left: 0 !important;
+}
+
+/* Release details page: single scrollable column on phone */
+html.is-mobile-app .release {
+    flex-direction: column !important;
+    height: auto !important;
+    overflow: visible !important;
+}
+
+html.is-mobile-app .left-info-release {
+    --poster-scale: 0.56;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box;
+    padding: 12px 16px !important;
+    align-items: center;
+    overflow: visible !important;
+}
+
+html.is-mobile-app .right-info-release {
+    margin-left: 0 !important;
+    padding: 0 16px 24px !important;
+    box-sizing: border-box;
+    width: 100% !important;
+    overflow: visible !important;
+}
+
+html.is-mobile-app .release-title {
+    font-size: 22px !important;
+}
+
+/* Settings page: horizontal category chips instead of desktop left column */
+html.is-mobile-app .settings {
+    flex-direction: column !important;
+    height: auto !important;
+    overflow: visible !important;
+}
+
+html.is-mobile-app .settings-left-menu {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    padding: 10px 12px !important;
+    gap: 6px;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+    scrollbar-width: none;
+}
+
+html.is-mobile-app .settings-left-menu::-webkit-scrollbar {
+    display: none;
+}
+
+html.is-mobile-app .settings-left-menu .settings-title,
+html.is-mobile-app .settings-left-menu .separator,
+html.is-mobile-app .settings-left-menu .build-info {
+    display: none !important;
+}
+
+html.is-mobile-app .settings-category {
+    width: auto !important;
+    flex-shrink: 0;
+    white-space: nowrap;
+    border-radius: 999px !important;
+    padding: 6px 14px !important;
+    background: rgba(255, 255, 255, 0.04);
+}
+
+html.is-mobile-app .settings-page {
+    width: 100% !important;
+    overflow: visible !important;
+    padding: 0 10px 24px !important;
+    box-sizing: border-box;
+}
+
+html.is-mobile-app .app-settings,
+html.is-mobile-app .profile-settings {
+    width: 100% !important;
+    padding: 0 4px !important;
+    box-sizing: border-box;
+}
+
+html.is-mobile-app .bg-settings-card,
+html.is-mobile-app .dropdown-container,
+html.is-mobile-app .checkbox-container,
+html.is-mobile-app .blank-container,
+html.is-mobile-app .textbox-container,
+html.is-mobile-app .textarea-container,
+html.is-mobile-app .info-element,
+html.is-mobile-app .title-element {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+}
+
+/* Profile & Discover & Search mobile responsiveness */
+html.is-mobile-app .profile {
+    min-width: 0 !important;
+    padding: 0 14px !important;
+}
+
+html.is-mobile-app .profile .container {
+    flex-direction: column !important;
+}
+
+html.is-mobile-app .profile-friends {
+    margin-left: 0 !important;
+}
+
+html.is-mobile-app .nav.prev {
+    left: 10px !important;
+}
+
+html.is-mobile-app .nav.next {
+    right: 10px !important;
+}
+
+html.is-mobile-app .search-top,
+html.is-mobile-app .shot-wrap,
+html.is-mobile-app .libria-list {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+}
+
+html.is-mobile-app .libria-card {
+    flex-direction: column !important;
+}
+
+html.is-mobile-app .shot-thumb {
+    width: 100% !important;
+    height: 160px !important;
+}
+
+/* Modals & Watch Together fit cleanly on phone screens */
+html.is-mobile-app .modal {
+    width: 95vw !important;
+    height: 86dvh !important;
+    max-width: 95vw !important;
+    max-height: 88dvh !important;
+}
+
+html.is-mobile-app .wt-modal {
+    width: 96vw !important;
+    max-width: 96vw !important;
+    max-height: 90dvh !important;
+    padding: 14px 14px !important;
+    overflow-y: auto !important;
+}
+
+html.is-mobile-app .wt-active-grid,
+html.is-mobile-app .wt-host-grid {
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+html.is-mobile-app .notifications-modal {
+    top: calc(54px + env(safe-area-inset-top, 0px)) !important;
+    left: 10px !important;
+    right: 10px !important;
+    bottom: auto !important;
+    width: auto !important;
+    max-height: 72dvh !important;
+}
+
+/* Mobile Player touch controls */
+html.is-mobile-app .gui-top-bar {
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 28px !important;
+}
+
+html.is-mobile-app .gui-release-title {
+    font-size: 16px !important;
+}
+
+html.is-mobile-app .gui-bottom-bar .bottom-content {
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 4px;
+}
+
+html.is-mobile-app .gui-bottom-bar .bottom-content::-webkit-scrollbar {
+    display: none;
+}
+
+html.is-mobile-app .player-bottom-button {
+    height: 34px !important;
+    padding: 0 11px !important;
+    margin: 4px 2px 8px !important;
+}
+
+html.is-mobile-app .gui-volume-control {
+    display: none !important;
+}

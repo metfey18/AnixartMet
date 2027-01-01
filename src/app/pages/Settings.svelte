@@ -12,7 +12,7 @@
     const views = [SettingsProfile, SettingsApp, SettingsPlayer, SettingsPlaying, SettingsUpscale, SettingsAbout, SettingsHotkeys, SettingsImport];
 
     let viewInfo = {
-        page: SettingsProfile,
+        page: typeof window !== "undefined" && !window.anixSession ? SettingsApp : SettingsProfile,
         args: null
     }
 

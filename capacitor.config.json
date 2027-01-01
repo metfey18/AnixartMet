@@ -1,0 +1,12 @@
+{
+  "appId": "com.metfey.anixartmet",
+  "appName": "AnixartMet",
+  "webDir": "public",
+  "backgroundColor": "#0e0f14",
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false,
+    "backgroundColor": "#0e0f14"
+  }
+}

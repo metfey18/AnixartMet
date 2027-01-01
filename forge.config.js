@@ -11,6 +11,9 @@ module.exports = {
     appCopyright: "DesConnet, hack1exe",
     icon: "icon/icon",
     ignore: [
+      /^\/android($|\/)/,
+      /^\/capacitor\.config\.json$/,
+      /^\/node_modules\/@capacitor($|\/)/,
       /^\/installer($|\/)/,
       /^\/out($|\/)/,
       /^\/scratch_stickers($|\/)/,

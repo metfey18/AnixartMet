@@ -55,6 +55,9 @@
     export let onPlayNextNow = null;
     export let onCancelNextCountdown = null;
     export let switchToast = "";
+    export let onToggleMobileHud = null;
+
+    const isMobileRuntime = typeof window !== "undefined" && Boolean(window.__ANIXARTMET_MOBILE__);
 
     let clickPauseTimer = null;
     let justFinishedScrubbing = false;
@@ -269,6 +272,11 @@
         }
 
         if (hadOverlay || isScrubbing || justFinishedScrubbing) return;
+
+        if (isMobileRuntime) {
+            onToggleMobileHud?.();
+            return;
+        }
 
         clearTimeout(clickPauseTimer);
         clickPauseTimer = setTimeout(() => {
@@ -603,6 +611,39 @@
         onUserSeek?.(video?.currentTime ?? 0, "seek", false);
         startPlayback();
     }
+    function timelineTouchStart(e) {
+        const touch = e.touches?.[0];
+        if (!touch || !video?.duration) return;
+        isScrubbing = true;
+        video.pause();
+        const rect = e.currentTarget.getBoundingClientRect();
+        const percent = (Math.min(Math.max(0, touch.clientX - rect.left), rect.width) / rect.width) * 100;
+        video.currentTime = (video.duration / 100) * percent;
+        currentTime = utils.returnFormatedTime(video.currentTime);
+        progressPercent = percent;
+    }
+
+    function timelineTouchMove(e) {
+        if (!isScrubbing || !video?.duration) return;
+        const touch = e.touches?.[0];
+        if (!touch) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const percent = (Math.min(Math.max(0, touch.clientX - rect.left), rect.width) / rect.width) * 100;
+        video.currentTime = (video.duration / 100) * percent;
+        currentTime = utils.returnFormatedTime(video.currentTime);
+        progressPercent = percent;
+    }
+
+    function timelineTouchEnd() {
+        if (!isScrubbing) return;
+        isScrubbing = false;
+        justFinishedScrubbing = true;
+        setTimeout(() => {
+            justFinishedScrubbing = false;
+        }, 50);
+        onUserSeek?.(video?.currentTime ?? 0, "seek", false);
+        startPlayback();
+    }
 </script>
 
 <div
@@ -661,7 +702,22 @@
             {activeSkipPrompt === "op" ? "Пропустить опенинг" : "Пропустить эндинг"} ↷
         </button>
     {/if}
-    <div class="gui-top-bar">
+    <div class="gui-top-bar flex-row">
+        {#if isMobileRuntime}
+            <button
+                type="button"
+                class="gui-mobile-back"
+                aria-label="Назад"
+                onclick={(e) => {
+                    e.stopPropagation();
+                    window.__anixMobileBack?.();
+                }}
+            >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M15 18l-6-6 6-6" />
+                </svg>
+            </button>
+        {/if}
         <div class="gui-title flex-column">
             <span class="gui-release-title">{args.release.title_ru}</span>
             <span class="gui-release-episode">
@@ -947,6 +1003,10 @@
                 onmousemove={timelineMouseMove}
                 onmousedown={timelineMouseDown}
                 onmouseup={timelineMouseUp}
+                ontouchstart={timelineTouchStart}
+                ontouchmove={timelineTouchMove}
+                ontouchend={timelineTouchEnd}
+                ontouchcancel={timelineTouchEnd}
             >
                 <div
                     class="timeline"
@@ -1070,9 +1130,25 @@
         left: 0;
         right: 0;
         padding: 20px 30px 44px;
+        gap: 12px;
+        align-items: flex-start;
         background: linear-gradient(180deg, rgba(6, 6, 11, 0.84) 0%, rgba(6, 6, 11, 0.42) 55%, transparent 100%);
         pointer-events: none;
         z-index: 2;
+    }
+
+    .gui-mobile-back {
+        pointer-events: auto;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(18, 17, 26, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #ffffff;
     }
 
     .gui-dropdown-left {
