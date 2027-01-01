@@ -820,7 +820,7 @@
             if (!isHidden) {
                 isHidden = true;
             }
-        }, playerSettings.timeHideInterface);
+        }, Math.max(500, Number(playerSettings?.timeHideInterface) || 2000));
 
         if (isHidden) {
             isHidden = false;

@@ -10,22 +10,27 @@
     const dispatch = createEventDispatcher();
 
     let showedReply = false,
-        spoilerView = false;
+        spoilerView = false,
+        loadingReplies = false;
     let replies = [];
 
     async function getAllReplies() {
         let totalPages = 1;
         let res = [];
+        try {
+            const firstPage = await anixApi.releaseComment.replies(comment.id, 0, 0);
+            res = Array.isArray(firstPage?.content) ? firstPage.content : [];
+            totalPages = Math.min(Number(firstPage?.total_page_count) || 1, 15);
 
-        const firstPage = await anixApi.releaseComment.replies(comment.id, 0, 0);
-        res = firstPage.content;
-        totalPages = firstPage.total_page_count;
-
-        for (let i = 1; i < totalPages; i++) {
-            const page = await anixApi.releaseComment.replies(comment.id, i, 0);
-            res = res.concat(page.content);
+            for (let i = 1; i < totalPages; i++) {
+                const page = await anixApi.releaseComment.replies(comment.id, i, 0);
+                if (Array.isArray(page?.content)) {
+                    res = res.concat(page.content);
+                }
+            }
+        } catch {
+            return [];
         }
-
         return res;
     }
 
@@ -86,6 +91,8 @@
                         <img
                             height="20"
                             width="20"
+                            loading="lazy"
+                            decoding="async"
                             src={comment.profile.badge_url}
                             alt={comment.profile.badge_name}
                         />
@@ -188,12 +195,23 @@
             {#if comment.reply_count > 0}
                 <button
                     class="comment-reply-count"
+                    disabled={loadingReplies}
                     onclick={async () => {
-                        showedReply = !showedReply;
-                        replies = showedReply ? await getAllReplies() : [];
+                        if (showedReply) {
+                            showedReply = false;
+                            replies = [];
+                            return;
+                        }
+                        loadingReplies = true;
+                        try {
+                            replies = await getAllReplies();
+                            showedReply = true;
+                        } finally {
+                            loadingReplies = false;
+                        }
                     }}
                     ><img src="assets/icons/doubleReply.svg" alt="reply" />
-                    {showedReply ? "Скрыть" : "Показать"}
+                    {loadingReplies ? "Загрузка..." : showedReply ? "Скрыть" : "Показать"}
                     {comment.reply_count}
                     {utils.getNumericWord(comment.reply_count, [
                         "ответ",
@@ -204,7 +222,7 @@
             {/if}
             {#if showedReply && replies.length > 0}
                 <div class="comment-replies flex-column">
-                    {#each replies as reply}
+                    {#each replies as reply (reply.id)}
                         <svelte:self comment={reply}></svelte:self>
                     {/each}
                 </div>
@@ -243,7 +261,10 @@
     }
 
     .spoiler-blur {
-        filter: blur(8px);
+        color: transparent;
+        text-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+        user-select: none;
+        pointer-events: none;
     }
 
     .comment-replies {
@@ -281,6 +302,8 @@
     .comment {
         margin-top: 10px;
         margin-bottom: 10px;
+        content-visibility: auto;
+        contain-intrinsic-size: auto 115px;
     }
 
     .comment-author-info {

@@ -139,12 +139,14 @@
     <TextboxParam
         title="Время скрытия интерфейса"
         value={playerSettings.timeHideInterface}
-        placeholder="5000"
+        placeholder="2000"
         type="number"
         suffix="ms"
-        min="1000"
-        onChangeCallback={(e) =>
-            updateKey("timeHideInterface", Number(e.target.value))}
+        min="500"
+        onChangeCallback={(e) => {
+            const parsed = Number(e.target.value);
+            updateKey("timeHideInterface", Number.isFinite(parsed) && parsed >= 500 ? parsed : 2000);
+        }}
     />
 
     <Separator width="75%" />

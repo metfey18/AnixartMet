@@ -197,17 +197,28 @@
             }
             switch (res?.code) {
                 case SignInResult.InvalidLogin:
-                    setError("Такой логин не найден в Anixart. Если регистрировался на anixart.site — это сторонний сайт, создай аккаунт во вкладке «Регистрация»!");
+                    if (cleanLogin.includes("@")) {
+                        setError("Anixart входит по логину (нику), а не по email! Введи свой логин или восстанови доступ во вкладке «Пароль».");
+                    } else {
+                        setError(`Логин «${cleanLogin}» не найден в базе Anixart. Проверь опечатку (если вход был через Google/VK/Telegram — задай пароль через вкладку «Пароль»).`);
+                    }
                     break;
                 case SignInResult.InvalidPassword:
-                    setError("Неверный пароль! Проверь раскладку или воспользуйся «Забыли пароль?»");
+                    setError("Неверный пароль! Проверь раскладку или воспользуйся вкладкой «Пароль».");
                     break;
                 default:
                     setError(`Не удалось войти (код ${res?.code ?? "unknown"})`);
             }
         } catch (err) {
             console.error("[Auth] signIn error:", err);
-            setError("Не удалось связаться с сервером Anixart");
+            const msg = String(err?.message || "");
+            if (msg.includes("HTTP 403") || msg.includes("HTTP 429")) {
+                setError("Сервер Anixart отклонил запрос (HTTP 403/429 — возможно, мешает VPN). Попробуй выключить VPN.");
+            } else if (msg.includes("HTTP ")) {
+                setError(`Ошибка сервера Anixart (${msg.match(/HTTP \d+/)?.[0] || "HTTP"}).`);
+            } else {
+                setError("Не удалось связаться ни с одним сервером Anixart — проверь интернет или VPN.");
+            }
         } finally {
             busy = false;
         }
@@ -524,8 +535,11 @@
                         id="login"
                         bind:value={loginVal}
                         autocomplete="username"
-                        placeholder="Твой логин в Anixart"
+                        placeholder="Твой логин (ник) в Anixart"
                     />
+                    {#if loginVal.includes("@")}
+                        <span class="field-status warn">⚠ Anixart принимает логин (ник), а не email</span>
+                    {/if}
                 </div>
 
                 <div class="login-form-input">
@@ -1060,6 +1074,10 @@
 
     .field-status.bad {
         color: #ff7e8b;
+    }
+
+    .field-status.warn {
+        color: #ffd97d;
     }
 
     .suggested-row {

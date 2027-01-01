@@ -521,7 +521,7 @@
                             <span class="minText">Популярные и актуальные</span>
                         </div>
                     </div>
-                    {#each r.release.comments as comment}
+                    {#each r.release.comments as comment (comment.id)}
                         <CommentItem
                             {comment}
                             on:showAuthModal={() => (showAuthModal = true)}
@@ -590,6 +590,8 @@
 
     .right-info-release {
         overflow-y: auto;
+        overflow-anchor: auto;
+        will-change: scroll-position;
         padding-top: 20px;
         padding-bottom: 20px;
         padding-right: 20px;

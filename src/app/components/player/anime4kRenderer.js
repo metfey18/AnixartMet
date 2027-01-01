@@ -301,7 +301,7 @@ export async function renderAnime4K(video, canvas, stages, options = {}) {
         targetRes = "auto",
     } = options;
 
-    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+    const adapter = await navigator.gpu?.requestAdapter();
     if (signal.aborted) return null;
     if (!adapter) throw new Error("WebGPU adapter unavailable");
 
@@ -481,7 +481,7 @@ export async function renderAnime4K(video, canvas, stages, options = {}) {
 
 // Reusable single-frame WebGPU renderer for the interactive Settings preview (0% idle GPU usage).
 export async function createAnime4KImageSession(canvas) {
-    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+    const adapter = await navigator.gpu?.requestAdapter();
     if (!adapter) throw new Error("WebGPU adapter unavailable");
     const device = await adapter.requestDevice();
     const context = canvas.getContext("webgpu");

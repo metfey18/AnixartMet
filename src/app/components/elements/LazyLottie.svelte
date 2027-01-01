@@ -75,7 +75,7 @@
     let boxEl = null;
     let anim = null;
     let unobserve = null;
-    let isVisible = true;
+    let isVisible = false;
     let mounted = false;
     let loadSeq = 0;
 
@@ -92,7 +92,7 @@
             try { anim.destroy(); } catch {}
             anim = null;
         }
-        if (!mounted || !boxEl || !targetUrl) return;
+        if (!mounted || !boxEl || !targetUrl || !isVisible) return;
 
         try {
             const [lottie, rawData] = await Promise.all([
@@ -102,6 +102,7 @@
             if (!mounted || seq !== loadSeq || !boxEl) return;
 
             // Clone cached JSON because lottie-web mutates animationData in place
+            if (!isVisible) return;
             const animationData = typeof structuredClone === "function"
                 ? structuredClone(rawData)
                 : JSON.parse(JSON.stringify(rawData));
@@ -128,12 +129,17 @@
         if (boxEl) {
             unobserve = observeVisibility(boxEl, (visible) => {
                 isVisible = visible;
-                if (!anim || !shouldAutoplay) return;
+                if (!shouldAutoplay) return;
+                if (visible && !anim && url) {
+                    setupAnimation(url);
+                    return;
+                }
+                if (!anim) return;
                 if (visible) anim.play();
                 else anim.pause();
             });
         }
-        if (url) setupAnimation(url);
+        if (url && isVisible) setupAnimation(url);
     });
 
     onDestroy(() => {

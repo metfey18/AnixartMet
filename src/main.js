@@ -411,6 +411,24 @@ handle("window:isFullScreen", () => {
   return mainWindow?.isFullScreen() ?? false;
 })
 
+const anixartClients = new Map();
+function getAnixartClient(targetHost, sessionToken) {
+  const key = `${targetHost}|${sessionToken || ''}`;
+  let client = anixartClients.get(key);
+  if (!client) {
+    if (anixartClients.size > 16) anixartClients.clear();
+    client = new Anixart({
+      baseUrl: `https://${targetHost}`,
+      token: sessionToken,
+      throwOnAnixartError: false,
+    });
+    anixartClients.set(key, client);
+  }
+  return client;
+}
+
+const FALLBACK_API_HOSTS = ["api-s.anixsekai.com", "api.anixsekai.com", "api.anixart.app"];
+
 handle("anixart:request", async (host, token, group, method, args) => {
   if (!apiHosts.includes(host) || (token != null && !isText(token, 4096)) ||
       !validArguments(group, method, args)) {
@@ -418,28 +436,39 @@ handle("anixart:request", async (host, token, group, method, args) => {
   }
 
   const sessionToken = token ?? undefined;
-  if (anixartConnection?.host !== host || anixartConnection.token !== sessionToken) {
-    anixartConnection = {
-      host,
-      token: sessionToken,
-      client: new Anixart({
-        baseUrl: `https://${host}`,
-        token: sessionToken,
-        throwOnAnixartError: false,
-      }),
-    };
-  }
-  try {
-    return await anixartConnection.client.endpoints[group][method](...args);
-  } catch (error) {
-    // Electron logs rejected IPC errors. SDK errors can include the response body.
-    const status = error?.status;
-    if (Number.isInteger(status)) {
-      const message = status >= 400 ? "Anixart HTTP error" : "Invalid Anixart response";
-      throw new Error(`${message} (HTTP ${status})`);
+  const candidateHosts = [host, ...FALLBACK_API_HOSTS.filter((h) => h !== host)];
+  let lastError = null;
+
+  for (const targetHost of candidateHosts) {
+    const client = getAnixartClient(targetHost, sessionToken);
+    let timer = null;
+    try {
+      const result = await Promise.race([
+        client.endpoints[group][method](...args),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Request timeout")), 8000);
+        }),
+      ]);
+      return result;
+    } catch (error) {
+      lastError = error;
+      const status = error?.status;
+      // Only stop retrying on deterministic client errors (except 403/429 which can be VPN/WAF blocks)
+      if (Number.isInteger(status) && status >= 400 && status < 500 && status !== 403 && status !== 429) {
+        throw new Error(`Anixart HTTP error (HTTP ${status})`);
+      }
+      console.warn(`[Anixart] ${group}.${method} failed on ${targetHost} (${status || error?.message || "network"}), trying next mirror...`);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    throw new Error("Anixart network request failed");
   }
+
+  const status = lastError?.status;
+  if (Number.isInteger(status)) {
+    const message = status >= 400 ? "Anixart HTTP error" : "Invalid Anixart response";
+    throw new Error(`${message} (HTTP ${status})`);
+  }
+  throw new Error("Anixart network request failed");
 });
 
 let activeMediaRequests = 0;
@@ -1064,22 +1093,12 @@ handle("appearance:clearBackground", () => {
 
 // Profile avatar upload / delete (syncs directly with official Anixart)
 function ensureAnixartClient(host, token) {
-  if (!apiHosts.includes(host) || (token != null && !isText(token, 4096))) {
+  const cleanHost = typeof host === "string" ? host.trim().replace(/^"|"$/g, "") : "";
+  if (!apiHosts.includes(cleanHost) || (token != null && !isText(token, 4096))) {
     throw new Error("Invalid Anixart session");
   }
   const sessionToken = token ?? undefined;
-  if (anixartConnection?.host !== host || anixartConnection.token !== sessionToken) {
-    anixartConnection = {
-      host,
-      token: sessionToken,
-      client: new Anixart({
-        baseUrl: `https://${host}`,
-        token: sessionToken,
-        throwOnAnixartError: false,
-      }),
-    };
-  }
-  return anixartConnection.client;
+  return getAnixartClient(cleanHost, sessionToken);
 }
 
 handle("profile:pickAvatarFile", async () => {

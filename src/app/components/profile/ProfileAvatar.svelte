@@ -15,7 +15,7 @@
 
 <div class="profile-avatar" class:avatar-online={isOnline} style="--outline-width: {outlineWidth}px; --width: {size.width}px; --height: {size.height}px; --z-index: {skeletonZIndex}">
     <div class="avatar-skeleton" class:hide={isLoaded}></div>
-    <img src="{src}" alt="{alt ?? "Avatar"}" onload={() => (isLoaded = true)} width={size.width} height={size.height} decoding="async" />
+    <img src="{src}" alt="{alt ?? "Avatar"}" loading="lazy" onload={() => (isLoaded = true)} onerror={() => (isLoaded = true)} width={size.width} height={size.height} decoding="async" />
     <AvatarFrame frameId={frame} />
 </div>
 
@@ -53,6 +53,5 @@
         position: absolute;
         border-radius: 50%;
         background-color: var(--skeleton-background-color);
-        animation: skeletonAnimation 3s ease-in-out 100ms infinite forwards;
     }
 </style>

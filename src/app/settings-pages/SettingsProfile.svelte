@@ -26,7 +26,13 @@
         showChangeEmailModal = false;
 
     function getCurrentApiHost() {
-        return localStorage.getItem("endpointUrl") || "api-s.anixsekai.com";
+        const raw = localStorage.getItem("endpointUrl");
+        if (!raw) return "api-s.anixsekai.com";
+        try {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed === "string" && parsed.trim()) return parsed.trim();
+        } catch {}
+        return raw.trim().replace(/^"|"$/g, "") || "api-s.anixsekai.com";
     }
 
     async function handleUploadAvatar() {
@@ -89,7 +95,7 @@
                 window.anixSession.token,
             );
             if (res?.ok) {
-                avatarPreview = "./assets/images/no_avatar.png";
+                avatarPreview = "./assets/icons/defaultAvatar.svg";
                 if (window.anixSession) window.anixSession.avatar = null;
                 avatarStatus = "Аватарка удалена";
             } else {
