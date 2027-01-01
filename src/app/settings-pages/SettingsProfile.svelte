@@ -511,9 +511,9 @@
     }
 
     .avatar-frame-active {
-        background: rgba(255, 62, 112, 0.14) !important;
-        border-color: rgba(255, 62, 112, 0.55) !important;
-        box-shadow: 0 0 14px rgba(255, 62, 112, 0.22);
+        background: rgba(var(--accent-rgb), 0.14) !important;
+        border-color: rgba(var(--accent-rgb), 0.55) !important;
+        box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.22);
     }
 
     .avatar-frame-preview-wrap {

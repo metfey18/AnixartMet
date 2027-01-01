@@ -8,14 +8,24 @@
     import RelatedModal from "../components/search/RelatedModal.svelte";
     import RandomAnimeModal from "../components/discover/RandomAnimeModal.svelte";
     import MetaInfo from "../components/gui/MetaInfo.svelte";
+    import { getEpisodePlayback } from "../episodePlayback.js";
     import utils from "../utils";
 
     export let args;
 
     const HISTORY_KEY = "searchHistory";
 
-    let searchMode = ["releases", "collections", "profiles"].includes(args?.searchMode) ? args.searchMode : "releases";
+    let searchMode = ["releases", "collections", "profiles", "libria"].includes(args?.searchMode) ? args.searchMode : "releases";
     let searchBy = [0, 1, 2, 3].includes(args?.searchBy) ? args.searchBy : 0; // 0: title, 1: studio, 2: director, 3: author
+    let libriaSort = "FRESH_AT_DESC";
+    let libriaItems = [];
+    let libriaPage = 1;
+    let libriaTotalPages = 1;
+    let libriaBusyId = null;
+    let libriaCheckEnabled = false;
+    let onlyWithLibria = false;
+    let libriaCheckMap = {}; // releaseId -> { hasAnixartLibria, libriaId, has1080, checking }
+    let libriaChecking = false;
     let page = 0;
     let loading = false;
     let loadingMore = false;
@@ -58,7 +68,163 @@
         } catch {}
     }
 
+    function normalizeTitle(s) {
+        return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9]+/gi, " ").trim();
+    }
+
+    async function loadLibriaCatalog(reset = true) {
+        if (!window.libria?.catalog) {
+            errorMsg = "Каталог AniLibria недоступен";
+            return;
+        }
+        const reqId = ++requestCounter;
+        if (reset) {
+            libriaPage = 1;
+            loading = true;
+            errorMsg = "";
+        } else {
+            loadingMore = true;
+        }
+        try {
+            const q = (args?.query || "").trim();
+            const res = await window.libria.catalog({
+                query: q,
+                sort: libriaSort,
+                page: libriaPage,
+                limit: 20,
+            });
+            if (reqId !== requestCounter) return;
+            libriaTotalPages = res.totalPages || 1;
+            if (reset) {
+                libriaItems = res.items || [];
+            } else {
+                const seen = new Set(libriaItems.map((x) => x.id));
+                libriaItems = [...libriaItems, ...(res.items || []).filter((x) => !seen.has(x.id))];
+            }
+            hasMore = libriaPage < libriaTotalPages;
+        } catch (err) {
+            if (reqId !== requestCounter) return;
+            errorMsg = err?.message || "Не удалось загрузить каталог AniLibria";
+        } finally {
+            if (reqId === requestCounter) {
+                loading = false;
+                loadingMore = false;
+            }
+        }
+    }
+
+    async function watchLibriaRelease(libriaId) {
+        if (!libriaId || libriaBusyId) return;
+        libriaBusyId = libriaId;
+        errorMsg = "";
+        try {
+            const rel = await window.libria.getRelease(libriaId);
+            if (!rel?.episodes?.length) {
+                throw new Error("У этого релиза пока нет доступных HLS-серий");
+            }
+            const firstEp = rel.episodes[0];
+            const playback = await getEpisodePlayback(firstEp.url, "Libria", 1080, null, firstEp.directQualities);
+            if (!playback) throw new Error("Не удалось получить ссылку на поток");
+            window.updateViewportComponent(11, {
+                src: playback.src,
+                currentQuality: playback.quality,
+                avaliableQuality: playback.qualities,
+                release: {
+                    id: rel.id,
+                    title_ru: rel.titleRu || "AniLibria",
+                    title_original: rel.titleOrig || "",
+                    image: rel.poster || "",
+                    year: rel.year,
+                    related_count: 0,
+                    isLibriaDirect: true,
+                },
+                episodes: rel.episodes,
+                currentEpisode: firstEp,
+                episodeSource: firstEp.source,
+            });
+        } catch (err) {
+            errorMsg = err?.message || "Не удалось запустить серию AniLibria";
+        } finally {
+            libriaBusyId = null;
+        }
+    }
+
+    async function openLibriaInAnixart(item) {
+        if (!item?.titleRu || libriaBusyId) return;
+        libriaBusyId = `ax-${item.id}`;
+        try {
+            const res = await anixApi.search.releases({ query: item.titleRu, searchBy: 0 }, 0);
+            const list = res?.releases ?? res?.content ?? [];
+            const want = normalizeTitle(item.titleRu);
+            const exact = list.find((r) => normalizeTitle(r.title_ru) === want) || list[0];
+            if (exact?.id) {
+                window.updateViewportComponent(8, { id: exact.id });
+            } else {
+                errorMsg = `Релиз «${item.titleRu}» не найден на Anixart`;
+            }
+        } catch {
+            errorMsg = "Ошибка поиска релиза на Anixart";
+        } finally {
+            libriaBusyId = null;
+        }
+    }
+
+    async function runLibriaAvailabilityCheck(items, reqId) {
+        if (!items?.length || !window.libria?.catalog) return;
+        libriaChecking = true;
+        const targets = items.filter((r) => !libriaCheckMap[r.id]);
+        for (let i = 0; i < targets.length; i += 4) {
+            if (reqId !== requestCounter || !libriaCheckEnabled) break;
+            const batch = targets.slice(i, i + 4);
+            await Promise.all(
+                batch.map(async (rel) => {
+                    let hasAnixartLibria = false;
+                    let libriaId = null;
+                    let has1080 = false;
+                    try {
+                        const typesRes = await anixApi.episode.types(rel.id);
+                        const libDubs = (typesRes?.types || []).filter((t) => /libri|либри|anilib/i.test(t.name));
+                        for (const t of libDubs) {
+                            const srcRes = await anixApi.episode.sources(rel.id, t.id);
+                            if ((srcRes?.sources || []).some((s) => s.name === "Libria" || s.name === "Liberty")) {
+                                hasAnixartLibria = true;
+                                break;
+                            }
+                        }
+                    } catch {}
+                    try {
+                        const cat = await window.libria.catalog({ query: rel.title_ru, sort: "RATING_DESC", page: 1, limit: 5 });
+                        const wantRu = normalizeTitle(rel.title_ru);
+                        const wantOrig = normalizeTitle(rel.title_original);
+                        const match = (cat?.items || []).find((it) => {
+                            const m = normalizeTitle(it.titleRu);
+                            const o = normalizeTitle(it.titleOrig);
+                            const titleOk = (wantRu && m === wantRu) || (wantOrig && (o === wantOrig || m === wantOrig));
+                            const yearOk = !rel.year || !it.year || Math.abs(Number(it.year) - Number(rel.year)) <= 1;
+                            return titleOk && yearOk;
+                        });
+                        if (match) {
+                            libriaId = match.id;
+                            has1080 = true;
+                        }
+                    } catch {}
+                    if (reqId === requestCounter) {
+                        libriaCheckMap = {
+                            ...libriaCheckMap,
+                            [rel.id]: { hasAnixartLibria, libriaId, has1080 },
+                        };
+                    }
+                }),
+            );
+        }
+        if (reqId === requestCounter) libriaChecking = false;
+    }
+
     async function executeSearch(reset = true) {
+        if (searchMode === "libria") {
+            await loadLibriaCatalog(reset);
+            return;
+        }
         const q = (args?.query || "").trim();
         if (!q) {
             results = [];
@@ -73,6 +239,7 @@
             page = 0;
             loading = true;
             errorMsg = "";
+            libriaCheckMap = {};
             pushHistory(q);
         } else {
             loadingMore = true;
@@ -95,6 +262,9 @@
                 hasMore = Number.isInteger(res.total_page_count)
                     ? page + 1 < res.total_page_count
                     : items.length >= 25;
+                if (libriaCheckEnabled) {
+                    runLibriaAvailabilityCheck(items, reqId);
+                }
             } else if (searchMode === "collections") {
                 res = await anixApi.search.collections({ query: q }, page);
                 if (reqId !== requestCounter) return;
@@ -129,6 +299,11 @@
 
     function loadMore() {
         if (loading || loadingMore || !hasMore) return;
+        if (searchMode === "libria") {
+            libriaPage += 1;
+            loadLibriaCatalog(false);
+            return;
+        }
         page += 1;
         executeSearch(false);
     }
@@ -136,6 +311,10 @@
     function inputEvent(e) {
         args.query = e.currentTarget.value;
         clearTimeout(timeout);
+        if (searchMode === "libria") {
+            timeout = setTimeout(() => loadLibriaCatalog(true), 420);
+            return;
+        }
         if (!args.query.trim()) {
             results = [];
             related = null;
@@ -155,8 +334,34 @@
     function setMode(nextMode) {
         if (searchMode === nextMode) return;
         searchMode = nextMode;
-        if ((args?.query || "").trim()) executeSearch(true);
+        errorMsg = "";
+        if (nextMode === "libria") {
+            loadLibriaCatalog(true);
+        } else if ((args?.query || "").trim()) {
+            executeSearch(true);
+        }
     }
+
+    function setLibriaSort(nextSort) {
+        if (libriaSort === nextSort) return;
+        libriaSort = nextSort;
+        loadLibriaCatalog(true);
+    }
+
+    function toggleLibriaCheck() {
+        libriaCheckEnabled = !libriaCheckEnabled;
+        if (!libriaCheckEnabled) {
+            onlyWithLibria = false;
+            return;
+        }
+        if (results.length > 0) {
+            runLibriaAvailabilityCheck(results, requestCounter);
+        }
+    }
+
+    $: displayedReleases = onlyWithLibria && libriaCheckEnabled
+        ? results.filter((r) => libriaCheckMap[r.id]?.hasAnixartLibria || libriaCheckMap[r.id]?.has1080)
+        : results;
 
     function setSearchBy(nextBy) {
         if (searchBy === nextBy) return;
@@ -176,10 +381,12 @@
     });
 
     onMount(() => {
-        if (args?.focusInput || !args?.query) {
+        if (args?.focusInput || (!args?.query && searchMode !== "libria")) {
             setTimeout(() => searchBoxElement?.focus(), 60);
         }
-        if ((args?.query || "").trim()) {
+        if (searchMode === "libria") {
+            loadLibriaCatalog(true);
+        } else if ((args?.query || "").trim()) {
             executeSearch(true);
         }
     });
@@ -243,6 +450,7 @@
 
     <div class="search-filters flex-row">
         <button class="s-pill" class:s-pill-active={searchMode === "releases"} onclick={() => setMode("releases")}>Аниме</button>
+        <button class="s-pill s-pill-libria" class:s-pill-active={searchMode === "libria"} onclick={() => setMode("libria")}>⚡ AniLibria 1080p</button>
         <button class="s-pill" class:s-pill-active={searchMode === "collections"} onclick={() => setMode("collections")}>Коллекции</button>
         <button class="s-pill" class:s-pill-active={searchMode === "profiles"} onclick={() => setMode("profiles")}>Профили</button>
 
@@ -252,10 +460,24 @@
             <button class="s-sub" class:s-sub-active={searchBy === 1} onclick={() => setSearchBy(1)}>По студии</button>
             <button class="s-sub" class:s-sub-active={searchBy === 2} onclick={() => setSearchBy(2)}>По режиссёру</button>
             <button class="s-sub" class:s-sub-active={searchBy === 3} onclick={() => setSearchBy(3)}>По автору</button>
+            <span class="s-sep"></span>
+            <button class="s-sub s-libria-toggle" class:s-sub-active={libriaCheckEnabled} onclick={toggleLibriaCheck}>
+                {libriaChecking ? "⏳ Проверяю 1080p..." : "🔎 Проверить AniLibria 1080p"}
+            </button>
+            {#if libriaCheckEnabled}
+                <button class="s-sub s-libria-toggle" class:s-sub-active={onlyWithLibria} onclick={() => (onlyWithLibria = !onlyWithLibria)}>
+                    Только с 1080p
+                </button>
+            {/if}
+        {:else if searchMode === "libria"}
+            <span class="s-sep"></span>
+            <button class="s-sub" class:s-sub-active={libriaSort === "FRESH_AT_DESC"} onclick={() => setLibriaSort("FRESH_AT_DESC")}>Свежие</button>
+            <button class="s-sub" class:s-sub-active={libriaSort === "RATING_DESC"} onclick={() => setLibriaSort("RATING_DESC")}>Популярные</button>
+            <button class="s-sub" class:s-sub-active={libriaSort === "YEAR_DESC"} onclick={() => setLibriaSort("YEAR_DESC")}>По году</button>
         {/if}
     </div>
 
-    {#if !args.query && searchHistory.length > 0}
+    {#if !args.query && searchMode !== "libria" && searchHistory.length > 0}
         <div class="search-history flex-row">
             <span class="s-hist-label">Недавние:</span>
             {#each searchHistory as item}
@@ -280,6 +502,64 @@
 <div class="result-content flex-column">
     {#if loading}
         <Preloader />
+    {:else if searchMode === "libria"}
+        {#if errorMsg}
+            <p class="title" role="status">{errorMsg}</p>
+        {/if}
+        <span class="title">
+            AniLibria · Честный 1080p HLS ({libriaItems.length}{hasMore ? "+" : ""})
+        </span>
+        {#if libriaItems.length === 0}
+            <p class="empty-hint">Ничего не найдено в каталоге AniLibria.</p>
+        {:else}
+            <div class="libria-list flex-column">
+                {#each libriaItems as item (item.id)}
+                    <div class="libria-card flex-row">
+                        <img
+                            class="libria-poster"
+                            src={item.poster || "./assets/images/no_image.jpg"}
+                            alt={item.titleRu}
+                            loading="lazy"
+                        />
+                        <div class="libria-info flex-column">
+                            <div class="libria-title-row flex-row">
+                                <span class="libria-title">{item.titleRu}</span>
+                                <span class="libria-badge">1080p HLS</span>
+                            </div>
+                            <span class="libria-meta">
+                                {[item.titleOrig, item.year ? `${item.year} г.` : "", item.episodesTotal ? `${item.episodesTotal} эп.` : ""].filter(Boolean).join(" · ")}
+                            </span>
+                            {#if item.description}
+                                <p class="libria-desc">{item.description.slice(0, 220)}{item.description.length > 220 ? "..." : ""}</p>
+                            {/if}
+                            <div class="libria-actions flex-row">
+                                <button
+                                    type="button"
+                                    class="libria-btn primary"
+                                    disabled={libriaBusyId === item.id}
+                                    onclick={() => watchLibriaRelease(item.id)}
+                                >
+                                    {libriaBusyId === item.id ? "Загрузка..." : "▶ Смотреть 1080p"}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="libria-btn"
+                                    disabled={libriaBusyId === `ax-${item.id}`}
+                                    onclick={() => openLibriaInAnixart(item)}
+                                >
+                                    {libriaBusyId === `ax-${item.id}` ? "Поиск..." : "Карточка Anixart"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                {/each}
+            </div>
+        {/if}
+        {#if hasMore}
+            <button class="load-more-btn" disabled={loadingMore} onclick={loadMore}>
+                {loadingMore ? "Загрузка..." : "Загрузить ещё"}
+            </button>
+        {/if}
     {:else if errorMsg}
         <p class="title" role="status">{errorMsg}</p>
     {:else if !(args?.query || "").trim()}
@@ -323,9 +603,37 @@
         {#if results.length === 0}
             <p class="empty-hint">Ничего не найдено.</p>
         {:else if searchMode === "releases"}
-            {#each results as r (r.id)}
-                <AnimeFullRowCard anime={r} />
-            {/each}
+            {#if displayedReleases.length === 0 && onlyWithLibria}
+                <p class="empty-hint">
+                    {libriaChecking ? "Ищу релизы с 1080p AniLibria..." : "Среди этих результатов не найдено тайтлов с 1080p AniLibria. Попробуй вкладку «⚡ AniLibria 1080p» выше."}
+                </p>
+            {:else}
+                {#each displayedReleases as r (r.id)}
+                    {@const libInfo = libriaCheckMap[r.id]}
+                    <div class="release-check-wrap">
+                        {#if libriaCheckEnabled && libInfo}
+                            <div class="release-libria-bar flex-row">
+                                {#if libInfo.hasAnixartLibria}
+                                    <span class="libria-chip chip-anix">✅ Плеер Libria в Anixart</span>
+                                {/if}
+                                {#if libInfo.has1080}
+                                    <button
+                                        type="button"
+                                        class="libria-chip chip-1080"
+                                        disabled={libriaBusyId === libInfo.libriaId}
+                                        onclick={() => watchLibriaRelease(libInfo.libriaId)}
+                                    >
+                                        ⚡ Смотреть 1080p (AniLibria)
+                                    </button>
+                                {:else if !libInfo.hasAnixartLibria}
+                                    <span class="libria-chip chip-kodik">Только Kodik (720p)</span>
+                                {/if}
+                            </div>
+                        {/if}
+                        <AnimeFullRowCard anime={r} />
+                    </div>
+                {/each}
+            {/if}
         {:else if searchMode === "collections"}
             {#each results as c (c.id)}
                 <CollectionFullRowCard collection={c} />
@@ -401,7 +709,7 @@
     }
 
     .search-go-btn {
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
     }
 
@@ -427,7 +735,7 @@
     }
 
     .s-pill-active {
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
     }
 
@@ -578,5 +886,157 @@
     .result-content {
         height: auto;
         padding-bottom: 30px;
+    }
+
+    .s-pill-libria {
+        border: 1px solid rgba(46, 204, 113, 0.35);
+        color: #7ee3a2;
+    }
+
+    .s-pill-libria.s-pill-active {
+        background: linear-gradient(135deg, #10b981, #059669);
+        border-color: transparent;
+        color: #fff;
+    }
+
+    .s-libria-toggle {
+        border: 1px solid rgba(46, 204, 113, 0.25);
+        color: #7ee3a2;
+    }
+
+    .s-libria-toggle.s-sub-active {
+        background: rgba(16, 185, 129, 0.22);
+        border-color: rgba(16, 185, 129, 0.55);
+        color: #b7f5cf;
+    }
+
+    .libria-list {
+        gap: 12px;
+        padding: 12px 24px 0;
+    }
+
+    .libria-card {
+        gap: 16px;
+        padding: 12px;
+        border-radius: 16px;
+        background: var(--alt-background-color);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        align-items: stretch;
+        transition: border-color 0.16s ease, transform 0.14s ease;
+    }
+
+    .libria-card:hover {
+        border-color: rgba(16, 185, 129, 0.45);
+        transform: translateY(-1px);
+    }
+
+    .libria-poster {
+        width: 112px;
+        height: 160px;
+        border-radius: 12px;
+        object-fit: cover;
+        flex-shrink: 0;
+        background: var(--skeleton-background-color);
+    }
+
+    .libria-info {
+        flex: 1;
+        min-width: 0;
+        gap: 6px;
+    }
+
+    .libria-title-row {
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .libria-title {
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--main-text-color);
+    }
+
+    .libria-badge {
+        padding: 2px 9px;
+        border-radius: 99px;
+        background: rgba(16, 185, 129, 0.18);
+        border: 1px solid rgba(16, 185, 129, 0.45);
+        color: #6ee7b7;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+    }
+
+    .libria-meta {
+        font-size: 12.5px;
+        color: var(--secondary-text-color);
+    }
+
+    .libria-desc {
+        margin: 0;
+        font-size: 13px;
+        color: var(--third-text-color);
+        line-height: 1.45;
+    }
+
+    .libria-actions {
+        margin-top: auto;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding-top: 6px;
+    }
+
+    .libria-btn {
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 99px;
+        background: var(--select-button-color);
+        color: var(--main-text-color);
+        font-size: 12.5px;
+        font-weight: 700;
+    }
+
+    .libria-btn.primary {
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #fff;
+    }
+
+    .libria-btn:hover:not(:disabled) {
+        filter: brightness(1.08);
+    }
+
+    .release-check-wrap {
+        position: relative;
+    }
+
+    .release-libria-bar {
+        gap: 8px;
+        padding: 8px 28px 0;
+        flex-wrap: wrap;
+    }
+
+    .libria-chip {
+        padding: 3px 10px;
+        border-radius: 99px;
+        font-size: 11.5px;
+        font-weight: 700;
+    }
+
+    .chip-anix {
+        background: rgba(59, 130, 246, 0.2);
+        border: 1px solid rgba(59, 130, 246, 0.4);
+        color: #93c5fd;
+    }
+
+    .chip-1080 {
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #fff;
+        cursor: pointer;
+    }
+
+    .chip-kodik {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--third-text-color);
     }
 </style>

@@ -150,14 +150,14 @@
         color: var(--main-text-color);
         font: inherit;
         text-decoration: underline;
-        text-decoration-color: rgba(204, 46, 86, 0.45);
+        text-decoration-color: rgba(var(--accent-deep-rgb), 0.45);
         text-underline-offset: 3px;
         cursor: pointer;
         transition: color 0.16s ease, text-decoration-color 0.16s ease;
     }
 
     .minInfo-link:hover {
-        color: #ff6b93;
-        text-decoration-color: #ff6b93;
+        color: var(--accent-soft-hex);
+        text-decoration-color: var(--accent-soft-hex);
     }
 </style>

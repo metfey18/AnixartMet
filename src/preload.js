@@ -64,6 +64,11 @@ contextBridge.exposeInMainWorld('mediaParser', {
   libria: (url) => ipcRenderer.invoke('mediaParser:libria', url),
 });
 
+contextBridge.exposeInMainWorld('libria', {
+  catalog: (options) => ipcRenderer.invoke('libria:catalog', options),
+  getRelease: (id) => ipcRenderer.invoke('libria:getRelease', id),
+});
+
 contextBridge.exposeInMainWorld('elecWindow', {
   getSize: () => ipcRenderer.invoke('window:getSize'),
   exitFullscreen: () => ipcRenderer.invoke('window:leaveFullScreen'),

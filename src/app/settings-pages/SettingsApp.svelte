@@ -10,7 +10,21 @@
         updateBackgroundSettings,
         pickCustomBackgroundFile,
         clearCustomBackground,
+        isVideoUrl,
     } from "../components/stores/backgroundStore.js";
+    import {
+        ACCENT_PRESETS,
+        loadAccentTheme,
+        saveAndApplyAccentTheme,
+    } from "../accentThemes.js";
+
+    let accentState = loadAccentTheme();
+    function selectAccent(id) {
+        accentState = saveAndApplyAccentTheme({ ...accentState, id });
+    }
+    function selectCustomAccentHex(hex) {
+        accentState = saveAndApplyAccentTheme({ id: "custom", customHex: hex });
+    }
 
     let bgUrlInput = "";
     let bgError = "";
@@ -21,7 +35,7 @@
         try {
             await pickCustomBackgroundFile();
         } catch (err) {
-            bgError = err?.message || "Не удалось выбрать изображение";
+            bgError = err?.message || "Не удалось выбрать файл";
         }
     }
 
@@ -34,10 +48,16 @@
             if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
                 throw new Error("Нужна ссылка http:// или https://");
             }
-            updateBackgroundSettings({ url: parsed.href, isLocal: false, fileName: "" });
+            updateBackgroundSettings({
+                url: parsed.href,
+                isLocal: false,
+                isVideo: isVideoUrl(parsed.href),
+                bgPaused: false,
+                fileName: "",
+            });
             bgUrlInput = "";
         } catch {
-            bgError = "Введите корректную ссылку http:// или https:// на картинку";
+            bgError = "Введите корректную ссылку http:// или https:// на картинку, GIF или MP4/WebM";
         }
     }
 
@@ -167,9 +187,39 @@
     />
 
     <div class="bg-settings-card flex-column">
+        <span class="bg-title">Цвет линий, обводок и акцента</span>
+        <span class="bg-desc">
+            Меняет цвет всех активных кнопок, обводок карточек, полосы перемотки плеера, переключателей, вкладок и полос прокрутки мгновенно без перезапуска.
+        </span>
+        <div class="accent-grid">
+            {#each ACCENT_PRESETS as preset (preset.id)}
+                <button
+                    type="button"
+                    class="accent-swatch"
+                    class:accent-active={accentState.id === preset.id}
+                    onclick={() => selectAccent(preset.id)}
+                >
+                    <span class="accent-dot" style="background: {preset.hex}; box-shadow: 0 0 10px {preset.hex}88;"></span>
+                    <span>{preset.label}</span>
+                </button>
+            {/each}
+            <label class="accent-swatch accent-custom-label" class:accent-active={accentState.id === "custom"}>
+                <input
+                    type="color"
+                    class="accent-color-input"
+                    value={accentState.customHex}
+                    oninput={(e) => selectCustomAccentHex(e.currentTarget.value)}
+                />
+                <span class="accent-dot" style="background: {accentState.customHex}; box-shadow: 0 0 10px {accentState.customHex}88;"></span>
+                <span>Свой цвет</span>
+            </label>
+        </div>
+    </div>
+
+    <div class="bg-settings-card flex-column">
         <span class="bg-title">Фон приложения</span>
         <span class="bg-desc">
-            Выберите любую картинку с ПК или вставьте ссылку. Затемнение/осветление и размытие применяются сразу.
+            Выберите картинку, GIF или анимированное видео (<b>MP4 / WebM</b> до 80 МБ) с ПК либо вставьте ссылку. Видео автоматически ставится на паузу при сворачивании окна и во время просмотра аниме.
         </span>
 
         {#if bgError}
@@ -198,16 +248,40 @@
         </div>
 
         {#if customBg.url}
-            <div class="bg-preview" style="background-image: url('{customBg.url}'); background-size: {customBg.fit};">
+            <div class="bg-preview" style={!customBg.isVideo ? `background-image: url('${customBg.url}'); background-size: ${customBg.fit};` : ""}>
+                {#if customBg.isVideo}
+                    <video
+                        class="bg-preview-video"
+                        src={customBg.url}
+                        autoplay={!customBg.bgPaused}
+                        loop
+                        muted
+                        playsinline
+                        style="object-fit: {customBg.fit};"
+                    ></video>
+                {/if}
                 <div
                     class="bg-preview-overlay"
                     style="background: {customBg.brightness < 0
                         ? `rgba(0,0,0,${Math.min(0.92, Math.abs(customBg.brightness) / 100)})`
                         : `rgba(255,255,255,${Math.min(0.9, customBg.brightness / 100)})`}; backdrop-filter: blur({customBg.blur}px);"
                 >
-                    <span>{customBg.fileName || "Пользовательский фон"}</span>
+                    <span>{customBg.isVideo ? "🎬 " : ""}{customBg.fileName || "Пользовательский фон"}</span>
                 </div>
             </div>
+            {#if customBg.isVideo}
+                <div class="bg-fit-row flex-row">
+                    <span class="bg-slider-label">Анимация:</span>
+                    <button
+                        type="button"
+                        class="bg-btn"
+                        class:bg-btn-primary={!customBg.bgPaused}
+                        onclick={() => updateBackgroundSettings({ bgPaused: !customBg.bgPaused })}
+                    >
+                        {customBg.bgPaused ? "▶ Возобновить" : "⏸ Пауза"}
+                    </button>
+                </div>
+            {/if}
         {/if}
 
         <label class="bg-slider-row flex-column">
@@ -348,7 +422,7 @@
     }
 
     .bg-btn-primary {
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
     }
 
@@ -365,9 +439,20 @@
         background-repeat: no-repeat;
         overflow: hidden;
         border: 1px solid var(--alt-gray-background-color, #2c2828);
+        position: relative;
+    }
+
+    .bg-preview-video {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
     }
 
     .bg-preview-overlay {
+        position: relative;
+        z-index: 1;
         width: 100%;
         height: 100%;
         display: flex;
@@ -391,5 +476,59 @@
     .bg-fit-row {
         align-items: center;
         gap: 8px;
+    }
+
+    .accent-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .accent-swatch {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 36px;
+        padding: 0 12px 0 9px;
+        border-radius: 999px;
+        background: var(--background-color);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: var(--main-text-color);
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+    }
+
+    .accent-swatch:hover {
+        border-color: var(--accent-color);
+        transform: translateY(-1px);
+    }
+
+    .accent-swatch.accent-active {
+        border-color: var(--accent-color);
+        background: var(--accent-soft);
+        box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+    }
+
+    .accent-dot {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .accent-custom-label {
+        position: relative;
+    }
+
+    .accent-color-input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
     }
 </style>

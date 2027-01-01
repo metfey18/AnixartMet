@@ -272,7 +272,7 @@
     }
 
     .mt-close:hover {
-        background: rgba(255, 62, 112, 0.25);
+        background: rgba(var(--accent-rgb), 0.25);
     }
 
     .mt-body {
@@ -320,7 +320,7 @@
     .mt-select:focus,
     .mt-input:focus {
         outline: none;
-        border-color: rgba(255, 62, 112, 0.6);
+        border-color: rgba(var(--accent-rgb), 0.6);
     }
 
     .mt-genres-head {
@@ -346,7 +346,7 @@
     }
 
     .mt-mode-btn.active {
-        background: rgba(255, 62, 112, 0.28);
+        background: rgba(var(--accent-rgb), 0.28);
         color: #fff;
     }
 
@@ -378,8 +378,8 @@
     }
 
     .mt-genre-chip.selected {
-        background: rgba(255, 62, 112, 0.26);
-        border-color: rgba(255, 62, 112, 0.55);
+        background: rgba(var(--accent-rgb), 0.26);
+        border-color: rgba(var(--accent-rgb), 0.55);
         color: #fff;
         font-weight: 600;
     }
@@ -416,9 +416,9 @@
     }
 
     .mt-btn-primary {
-        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
         color: #fff;
-        box-shadow: 0 6px 18px rgba(255, 62, 112, 0.28);
+        box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.28);
     }
 
     .mt-btn-primary:hover {

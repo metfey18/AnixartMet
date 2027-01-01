@@ -61,7 +61,7 @@
         background-color: rgba(255, 255, 255, 0.055);
         border-color: rgba(255, 110, 148, 0.3);
         box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38),
-                    0 0 20px rgba(255, 62, 112, 0.12);
+                    0 0 20px rgba(var(--accent-rgb), 0.12);
     }
 
     anime-full-row-card:hover :global(.anime-poster img) {

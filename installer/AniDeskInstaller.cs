@@ -17,8 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("AnixartMet Installer")]
 [assembly: AssemblyDescription("Установщик и обновлятор AnixartMet")]
 [assembly: AssemblyProduct("AnixartMet")]
-[assembly: AssemblyVersion("1.0.8.0")]
-[assembly: AssemblyFileVersion("1.0.8.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyFileVersion("1.2.2.0")]
 
 namespace AniDeskInstaller
 {
@@ -31,9 +31,9 @@ namespace AniDeskInstaller
 
     internal static class BuildInfo
     {
-        public const string BuildId = "1.0.8";
-        public const string DisplayVersion = "v1.0.8";
-        public const string DisplayFull = "AnixartMet v1.0.8";
+        public const string BuildId = "1.2.2";
+        public const string DisplayVersion = "v1.2.2";
+        public const string DisplayFull = "AnixartMet v1.2.2";
         public const string PayloadResourceName = "AnixartMetPayload.7z";
         public const string SevenZrResourceName = "7zr.exe";
         public const string IconResourceName = "AnixartMet.ico";
@@ -1385,6 +1385,7 @@ namespace AniDeskInstaller
             bool keepDesktop = _chkDesktop.Checked;
             bool launchAfter = _chkLaunch.Checked;
 
+            bool shouldAutoClose = false;
             try
             {
                 Directory.CreateDirectory(tempDir);
@@ -1432,6 +1433,12 @@ namespace AniDeskInstaller
                 {
                     InstallerCore.LaunchAniDesk(installRoot, targetAppDir, null);
                 }
+
+                if (_status.Mode == InstallMode.Update)
+                {
+                    shouldAutoClose = true;
+                    await Task.Delay(450);
+                }
             }
             catch (Exception ex)
             {
@@ -1450,6 +1457,10 @@ namespace AniDeskInstaller
                     if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
                 }
                 catch { }
+                if (shouldAutoClose && !IsDisposed)
+                {
+                    Close();
+                }
             }
         }
 

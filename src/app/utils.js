@@ -14,7 +14,10 @@ module.exports = {
 
     playerDefaultSettings: {
         autoplayEpisode: true,
+        autoNextCountdown: true,
         savePlaybackPosition: true,
+        ambilight: true,
+        ambilightIntensity: 45,
         defaultAspectRatio: "16-9",
         saveUserVolume: {
             enabled: false,
@@ -31,8 +34,18 @@ module.exports = {
             hotkeyForward: ["ArrowRight"],
             hotkeyBackward: ["ArrowLeft"],
             hotkeyMute: ["KeyM"],
-            hotkeyFullscreen: ["KeyF"]
+            hotkeyFullscreen: ["KeyF"],
+            hotkeyScreenshot: ["F12"],
+            hotkeySearch: ["ControlLeft", "KeyK"],
         },
+    },
+
+    playerVisualDefaultSettings: {
+        brightness: 100,
+        contrast: 100,
+        saturation: 100,
+        volumeBoost: 100,
+        normalizeAudio: false,
     },
 
     guiDefaultSettings: {
@@ -57,10 +70,15 @@ module.exports = {
 
     upscaleDefaultSettings: {
         enabled: false,
-        mode: 20,
-        sharpness: 35,
-        vibrance: 0,
-        targetRes: "auto",
+        mode: 24,
+        sharpness: 50,
+        vibrance: 10,
+        deband: 35,
+        dehalo: 65,
+        lineDarken: 30,
+        clarity: 25,
+        chromaDenoise: 35,
+        targetRes: "1440",
         customPipeline: { stage1: 1, stage2: 11, stage3: 7 },
     },
 
@@ -138,10 +156,14 @@ module.exports = {
     ],
 
     upscaleValues: [
-        { label: "AnixartMet Ultra [CNNx2UL + GANUUL]", value: 20, description: "Флагманский 2-этапный апскейл: идеально превращает 720p Kodik в чёткие 1440p/4K." },
-        { label: "Cinema Clean [Bilateral + ModeA+A]", value: 21, description: "Сначала убирает шум сжатия Kodik, затем применяет ModeA+A + резкость CAS." },
+        { label: "Full HD Pro [DenoiseCNNx2VL + CNNUL]", value: 24, description: "Лучший баланс для 720p Kodik на Full HD: чистит сжатие, убирает мыло и не пластилинит лица." },
+        { label: "Remaster Pro [DenoiseCNNx2VL + GANUUL]", value: 26, description: "Студийный ремастер 720p → 1440p/4K: шумоподавление + нейро-дорисовка линий GAN." },
+        { label: "Dark Anime [Bilateral + CNNUL]", value: 27, description: "Для тёмных и ночных аниме: убирает цветовые пятна, бандинг и вытягивает глубину теней." },
+        { label: "Bluray Clean [CNNSoftM + ModeA+A]", value: 25, description: "Идеален для честных 1080p (AniLibria): мягкое восстановление и чёткие контуры." },
+        { label: "AnixartMet Ultra [CNNx2UL + GANUUL]", value: 20, description: "Максимальный 2-этапный апскейл: превращает 720p Kodik в очень чёткие 1440p/4K." },
+        { label: "Cinema Clean [Bilateral + ModeA+A]", value: 21, description: "Сначала убирает шум сжатия Kodik, затем применяет ModeA+A + RCAS резкость." },
         { label: "Denoise + Restore [Bilateral + CNNUL]", value: 22, description: "Мягкая очистка артефактов и восстановление контуров для 480p/720p серий." },
-        { label: "CAS Only [Лёгкий и быстрый]", value: 23, description: "Только AMD FidelityFX CAS — заметно повышает чёткость почти без нагрузки на GPU." },
+        { label: "RCAS + Deband Only [Лёгкий и быстрый]", value: 23, description: "Catmull-Rom + удаление бандинга + AMD RCAS — почти без нагрузки на GPU." },
         { label: "Пользовательский пресет [3 шага]", value: 99, description: "Собственная цепочка фильтров из раздела ниже." },
         { label: "ModeA [Preset]", value: 14, description: "Быстрый пресет с умеренным восстановлением и апскейлом." },
         { label: "ModeB [Preset]", value: 15, description: "Сбалансированный пресет с акцентом на детализацию." },

@@ -23,8 +23,12 @@
     } from "./components/stores/backgroundStore.js";
     import { initMobilePositionsSync } from "./playbackPositions.js";
     import { resolveRoomMedia } from "./watchTogetherMedia.js";
+    import { playerSettingsStore } from "./components/stores/pageHistory.js";
+    import { normalizeHotkeys, matchesKeyboardEvent } from "./hotkeys.js";
+    import { loadAccentTheme, applyAccentTheme } from "./accentThemes.js";
 
     window.utils = Utils;
+    applyAccentTheme(loadAccentTheme());
     const { apiHosts, defaultApiHost, createEndpoints } = anixartBridgeConfig;
 
     let guiSettings, endpointUrl;
@@ -328,7 +332,19 @@
     // Detect effective background brightness (image luminance + user darken/lighten slider)
     let detectedLuminance = 0.25;
     let lastLuminanceUrl = "";
-    $: if (customBg.url && customBg.url !== lastLuminanceUrl) {
+    let bgVideoEl = null;
+    let isDocHidden = typeof document !== "undefined" ? document.hidden : false;
+    function handleVisibilityChange() {
+        isDocHidden = document.hidden;
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let globalPlayerSettings = null;
+    const unsubGlobalPlayerSettings = playerSettingsStore.subscribe((value) => {
+        globalPlayerSettings = value;
+    });
+
+    $: if (customBg.url && !customBg.isVideo && customBg.url !== lastLuminanceUrl) {
         lastLuminanceUrl = customBg.url;
         const img = new Image();
         img.crossOrigin = "anonymous";
@@ -350,6 +366,9 @@
             }
         };
         img.src = customBg.url;
+    } else if (customBg.url && customBg.isVideo && customBg.url !== lastLuminanceUrl) {
+        lastLuminanceUrl = customBg.url;
+        detectedLuminance = 0.25;
     } else if (!customBg.url) {
         lastLuminanceUrl = "";
     }
@@ -363,8 +382,18 @@
     $: isBgDark = effectiveLuminance !== null && effectiveLuminance < 0.55;
     $: isBgLight = effectiveLuminance !== null && effectiveLuminance >= 0.55;
 
+    $: if (bgVideoEl) {
+        if (customBg.bgPaused || isDocHidden || isPlayerActive) {
+            bgVideoEl.pause();
+        } else {
+            bgVideoEl.play().catch(() => {});
+        }
+    }
+
     function handleGlobalHotkeys(e) {
-        if ((e.ctrlKey || e.metaKey) && e.code === "KeyK") {
+        if (e.target?.closest?.("input, textarea, [contenteditable='true']")) return;
+        const hotkeys = normalizeHotkeys(globalPlayerSettings?.hotkeys);
+        if (matchesKeyboardEvent(e, hotkeys.hotkeySearch)) {
             e.preventDefault();
             window.updateViewportComponent?.(5, { query: "", focusInput: true });
         }
@@ -417,7 +446,9 @@
         clearInterval(notifInterval);
         unsubscribeFullscreen?.();
         unsubscribeWtMedia?.();
+        unsubGlobalPlayerSettings?.();
         wtMediaAbort?.abort();
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
         window.removeEventListener("keydown", handleGlobalHotkeys);
     });
 
@@ -447,10 +478,23 @@
         class:has-custom-bg={Boolean(customBg.url)}
     >
         {#if customBg.url && !isPlayerActive}
-            <div
-                class="custom-bg-image"
-                style="background-image: url('{customBg.url}'); background-size: {customBg.fit}; filter: {customBg.blur > 0 ? `blur(${customBg.blur}px)` : 'none'};"
-            ></div>
+            {#if customBg.isVideo}
+                <video
+                    bind:this={bgVideoEl}
+                    class="custom-bg-video"
+                    src={customBg.url}
+                    autoplay={!customBg.bgPaused && !isDocHidden}
+                    loop
+                    muted
+                    playsinline
+                    style="object-fit: {customBg.fit}; filter: {customBg.blur > 0 ? `blur(${customBg.blur}px)` : 'none'};"
+                ></video>
+            {:else}
+                <div
+                    class="custom-bg-image"
+                    style="background-image: url('{customBg.url}'); background-size: {customBg.fit}; filter: {customBg.blur > 0 ? `blur(${customBg.blur}px)` : 'none'};"
+                ></div>
+            {/if}
             <div
                 class="custom-bg-overlay"
                 style="background: {bgOverlayColor};"
@@ -583,12 +627,12 @@
     }
 
     .update-toast-btn.primary {
-        background: #cc2e56;
+        background: var(--accent-deep);
         color: #fff;
     }
 
     .update-toast-btn.primary:hover {
-        background: #e03763;
+        background: var(--accent-hover);
         transform: scale(1.03);
     }
 
@@ -650,6 +694,17 @@
         pointer-events: none;
         transform: translateZ(0);
         will-change: transform;
+        contain: strict;
+    }
+
+    .custom-bg-video {
+        position: absolute;
+        inset: -24px;
+        width: calc(100% + 48px);
+        height: calc(100% + 48px);
+        z-index: 0;
+        pointer-events: none;
+        transform: translateZ(0);
         contain: strict;
     }
 
@@ -726,8 +781,8 @@
     }
 
     main.custom-bg-dark :global(.settings-category.selected-category) {
-        background-color: rgba(255, 62, 112, 0.16) !important;
-        box-shadow: inset 0 0 0 1px rgba(255, 62, 112, 0.3);
+        background-color: rgba(var(--accent-rgb), 0.16) !important;
+        box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.3);
         color: #ffffff !important;
     }
 
@@ -808,7 +863,7 @@
     }
 
     :global(::-webkit-scrollbar-thumb:hover) {
-        background: rgba(255, 62, 112, 0.55);
+        background: rgba(var(--accent-rgb), 0.55);
         background-clip: content-box;
     }
 

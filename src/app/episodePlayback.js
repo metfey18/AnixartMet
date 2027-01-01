@@ -11,20 +11,22 @@ export function getStreamFormat({ src, type }) {
     return "unknown";
 }
 
-export async function getEpisodePlayback(url, sourceName, preferredQuality, signal) {
+export async function getEpisodePlayback(url, sourceName, preferredQuality, signal, directQualities = null) {
     signal?.throwIfAborted();
-    let links;
-    switch (sourceName) {
-        case "Kodik":
-            links = await window.mediaParser.kodik(url);
-            break;
-        case "Liberty":
-        case "Libria":
-            links = await utils.fallback(() => window.mediaParser.libria(url), 3, signal);
-            break;
-        case "Sibnet":
-            links = await window.mediaParser.sibnet(url);
-            break;
+    let links = directQualities && typeof directQualities === "object" ? directQualities : null;
+    if (!links) {
+        switch (sourceName) {
+            case "Kodik":
+                links = await window.mediaParser.kodik(url);
+                break;
+            case "Liberty":
+            case "Libria":
+                links = await utils.fallback(() => window.mediaParser.libria(url), 3, signal);
+                break;
+            case "Sibnet":
+                links = await window.mediaParser.sibnet(url);
+                break;
+        }
     }
     signal?.throwIfAborted();
 

@@ -5,9 +5,10 @@
     import SettingsProfile from "../settings-pages/SettingsProfile.svelte";
     import SettingsPlaying from "../settings-pages/SettingsPlaying.svelte";
     import SettingsUpscale from "../settings-pages/SettingsUpscale.svelte";
+    import SettingsHotkeys from "../settings-pages/SettingsHotkeys.svelte";
     import SettingsApp from "../settings-pages/SettingsApp.svelte";
 
-    const views = [SettingsProfile, SettingsApp, SettingsPlayer, SettingsPlaying, SettingsUpscale, SettingsAbout];
+    const views = [SettingsProfile, SettingsApp, SettingsPlayer, SettingsPlaying, SettingsUpscale, SettingsAbout, SettingsHotkeys];
 
     let viewInfo = {
         page: SettingsProfile,
@@ -31,6 +32,7 @@
         <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[2]} onclick={() => setPage(views[2], null)}>Настройки плеера</button>
         <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[3]} onclick={() => setPage(views[3], null)}>Настройки воспроизведения</button>
         <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[4]} onclick={() => setPage(views[4], null)}>Улучшение качества</button>
+        <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[6]} onclick={() => setPage(views[6], null)}>Горячие клавиши</button>
         <Separator marginRight={22}/>
         <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[5]} onclick={() => setPage(views[5], null)}>О программе</button>
         <Separator marginRight={22}/>
@@ -78,8 +80,8 @@
     }
 
     .selected-category {
-        background-color: var(--accent-soft, rgba(255, 62, 112, 0.16)) !important;
-        box-shadow: inset 0 0 0 1px rgba(255, 62, 112, 0.28);
+        background-color: var(--accent-soft, rgba(var(--accent-rgb), 0.16)) !important;
+        box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.28);
         color: var(--main-text-color) !important;
     }
 

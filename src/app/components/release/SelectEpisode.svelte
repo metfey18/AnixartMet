@@ -333,8 +333,8 @@
     .saved-time-badge {
         font-size: 12px;
         font-weight: 600;
-        color: #ff8ea8;
-        background: rgba(204, 46, 86, 0.16);
+        color: var(--accent-soft-hex);
+        background: rgba(var(--accent-deep-rgb), 0.16);
         padding: 2px 8px;
         border-radius: 6px;
         margin-right: 8px;
@@ -346,7 +346,7 @@
         left: 0;
         bottom: 0;
         height: 3px;
-        background: #cc2e56;
+        background: var(--accent-deep);
         border-radius: 2px;
         pointer-events: none;
     }
@@ -356,16 +356,16 @@
     }
 
     .base-card-highlight {
-        background: rgba(255, 62, 112, 0.14);
-        border: 1px solid rgba(255, 62, 112, 0.52);
-        box-shadow: 0 0 14px rgba(255, 62, 112, 0.22);
+        background: rgba(var(--accent-rgb), 0.14);
+        border: 1px solid rgba(var(--accent-rgb), 0.52);
+        box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.22);
     }
 
     .resume-highlight-badge {
         font-size: 11px;
         font-weight: 700;
         color: #fff;
-        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
         padding: 2px 8px;
         border-radius: 6px;
         margin-right: 8px;

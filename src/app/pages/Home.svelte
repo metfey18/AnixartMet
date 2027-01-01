@@ -428,7 +428,7 @@
     }
 
     .tabs-config-btn:hover {
-        background: rgba(255, 62, 112, 0.2);
+        background: rgba(var(--accent-rgb), 0.2);
         color: #fff;
     }
 
@@ -498,12 +498,12 @@
     .selected {
         font-weight: 700;
         color: #fff;
-        background: linear-gradient(135deg, rgba(255, 62, 112, 0.85), rgba(204, 46, 86, 0.85));
-        box-shadow: 0 3px 12px rgba(255, 62, 112, 0.34);
+        background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.85), rgba(var(--accent-deep-rgb), 0.85));
+        box-shadow: 0 3px 12px rgba(var(--accent-rgb), 0.34);
     }
 
     .selected:hover {
-        background: linear-gradient(135deg, rgba(255, 62, 112, 0.92), rgba(204, 46, 86, 0.92));
+        background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.92), rgba(var(--accent-deep-rgb), 0.92));
         cursor: default;
     }
 
@@ -511,8 +511,8 @@
         height: 40px;
         padding: 0 16px;
         border-radius: 999px;
-        background: linear-gradient(135deg, rgba(255, 62, 112, 0.18), rgba(168, 85, 247, 0.16));
-        border: 1px solid rgba(255, 62, 112, 0.34);
+        background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.18), rgba(168, 85, 247, 0.16));
+        border: 1px solid rgba(var(--accent-rgb), 0.34);
         color: var(--main-text-color);
         font-size: 13px;
         font-weight: 700;
@@ -522,10 +522,10 @@
     }
 
     .random-home-btn:hover {
-        background: linear-gradient(135deg, #ff3e70, #cc2e56);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-deep));
         color: #fff;
         border-color: transparent;
         transform: translateY(-1px);
-        box-shadow: 0 6px 18px rgba(255, 62, 112, 0.38);
+        box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.38);
     }
 </style>

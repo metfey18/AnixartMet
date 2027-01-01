@@ -22,7 +22,25 @@ const fields = (value, validators) => isRecord(value) &&
   Object.entries(validators).every(([key, validate]) => validate(value[key]));
 
 const methods = {
-  auth: { signIn: [value => fields(value, { login: text, password: text })] },
+  auth: {
+    checkLogin: [text],
+    signIn: [value => fields(value, { login: text, password: text })],
+    signUp: [value => fields(value, { login: text, email: text, password: text }), optionalBoolean],
+    verify: [value => fields(value, { login: text, email: text, password: text, hash: text, code: text })],
+    resend: [value => fields(value, {
+      login: text,
+      email: text,
+      password: text,
+      vkAccessToken: text,
+      googleIdToken: text,
+      telegramIdToken: text,
+      yandexAccessToken: text,
+      hash: text,
+    }), optionalBoolean],
+    restore: [text, optionalBoolean],
+    restoreVerify: [value => fields(value, { data: text, password: text, hash: text, code: text })],
+    restoreResend: [value => fields(value, { data: text, password: text, hash: text }), optionalBoolean],
+  },
   channel: { blog: [number] },
   collection: { all: [page, number, number], get: [number], releases: [number, page] },
   collectionFavorite: { add: [number], delete: [number], get: [page] },

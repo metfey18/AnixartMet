@@ -81,7 +81,7 @@
         </div>
 
         <div class="playing-slider-box flex-column">
-            <span class="playing-sub-label">Шаг перемотки двойным кликом / стрелками</span>
+            <span class="playing-sub-label">Шаг перемотки стрелками</span>
             <div class="seek-step-pills flex-row">
                 {#each [5, 10, 15] as step}
                     <button
@@ -167,7 +167,7 @@
     .playing-sub-val {
         font-size: 13px;
         font-weight: 700;
-        color: #ff6b93;
+        color: var(--accent-soft-hex);
         white-space: nowrap;
     }
 
@@ -178,7 +178,7 @@
 
     .playing-slider-box input[type="range"] {
         width: 100%;
-        accent-color: #ff3e70;
+        accent-color: var(--accent-color);
         cursor: pointer;
     }
 
@@ -205,9 +205,9 @@
     }
 
     .seek-step-btn.active {
-        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
         border-color: transparent;
         color: #fff;
-        box-shadow: 0 4px 12px rgba(255, 62, 112, 0.3);
+        box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
     }
 </style>

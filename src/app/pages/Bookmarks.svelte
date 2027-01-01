@@ -295,8 +295,8 @@
         right: 14px;
         height: 3px;
         border-radius: 3px 3px 0 0;
-        background: var(--accent-color, #ff3e70);
-        box-shadow: 0 0 12px rgba(255, 62, 112, 0.72);
+        background: var(--accent-color, var(--accent-color));
+        box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.72);
         animation: line-grow 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 

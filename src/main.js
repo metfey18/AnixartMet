@@ -1,14 +1,42 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, clipboard, ClipboardItem, nativeImage } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog, clipboard, ClipboardItem, nativeImage, protocol, net } = require('electron')
 const path = require('node:path')
 const fs = require('fs');
+const { pathToFileURL } = require('node:url');
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'app',
+    privileges: {
+      standard: true,
+      secure: true,
+      allowServiceWorkers: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+      codeCache: true,
+    },
+  },
+  {
+    scheme: 'anixbg',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 const isSquirrelInstall = process.platform === 'win32' && app.isPackaged &&
   fs.existsSync(path.resolve(path.dirname(process.execPath), '..', 'Update.exe'));
 if (isSquirrelInstall && require('electron-squirrel-startup')) return;
 
 const { randomUUID } = require('node:crypto');
-const serve = require('electron-serve').default;
-const loadURL = serve({ directory: './public' });
+const publicDir = path.resolve(app.getAppPath(), './public');
+async function loadURL(window_) {
+  await window_.loadURL('app://-');
+}
 const rpc = require("./discordRpc");
 const { Anixart, KodikParser, SibnetParser, AniLibriaParser } = require('anixartjs');
 const [sdkMajor, sdkMinor, sdkPatch] = require('anixartjs/package.json').version.split('.').map(Number);
@@ -140,14 +168,57 @@ discordRpcClient.on('ready', () => {
 
 const isFirstInstance = app.requestSingleInstanceLock();
 
+let customProtocolsRegistered = false;
+function registerCustomProtocols() {
+  if (customProtocolsRegistered) return;
+  customProtocolsRegistered = true;
+  protocol.handle('app', async (request) => {
+    const indexPath = path.join(publicDir, 'index.html');
+    const requestedPath = decodeURIComponent(new URL(request.url).pathname);
+    const filePath = path.join(publicDir, requestedPath);
+    const relativePath = path.relative(publicDir, filePath);
+    if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+      return new Response(null, { status: 404, statusText: 'Not Found' });
+    }
+    let finalPath = null;
+    try {
+      const st = fs.statSync(filePath);
+      if (st.isFile()) finalPath = filePath;
+      else if (st.isDirectory()) {
+        const idx = path.join(filePath, 'index.html');
+        if (fs.existsSync(idx)) finalPath = idx;
+      }
+    } catch {}
+    const ext = path.extname(filePath);
+    if (!finalPath && ext && ext !== '.html' && ext !== '.asar') {
+      return new Response(null, { status: 404, statusText: 'Not Found' });
+    }
+    return await net.fetch(pathToFileURL(finalPath || indexPath).href);
+  });
+  protocol.handle('anixbg', async (request) => {
+    try {
+      const parsed = new URL(request.url);
+      if (parsed.hostname !== 'bg' || parsed.pathname !== '/file') {
+        return new Response('Not found', { status: 404 });
+      }
+      if (!fs.existsSync(bgMetaPath)) return new Response('Not found', { status: 404 });
+      const meta = JSON.parse(fs.readFileSync(bgMetaPath, 'utf8'));
+      if (!meta?.ext || !mimeByExt[meta.ext]) return new Response('Not found', { status: 404 });
+      const filePath = path.join(app.getPath("userData"), `custom-bg${meta.ext}`);
+      if (!fs.existsSync(filePath)) return new Response('Not found', { status: 404 });
+      const range = request.headers.get('range');
+      return await net.fetch(pathToFileURL(filePath).href, {
+        headers: range ? { range } : undefined,
+      });
+    } catch {
+      return new Response('Error', { status: 500 });
+    }
+  });
+}
+
 if (!isFirstInstance) {
   app.quit();
 } else {
-  app.whenReady().then(() => {
-    if (SettingsFirst.MobileSyncEnabled) {
-      mobileSync.start(SettingsFirst.MobileSyncPort || DEFAULT_MOBILE_PORT).catch(() => {});
-    }
-  });
   app.on('second-instance', () => {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
@@ -264,7 +335,14 @@ function createWindow() {
   });
 }
 
-app.on('ready', createWindow);
+app.on('ready', () => {
+  if (!isFirstInstance) return;
+  registerCustomProtocols();
+  if (SettingsFirst.MobileSyncEnabled) {
+    mobileSync.start(SettingsFirst.MobileSyncPort || DEFAULT_MOBILE_PORT).catch(() => {});
+  }
+  createWindow();
+});
 
 app.on('window-all-closed', function () {
   if (process.platform !== 'darwin') app.quit()
@@ -808,6 +886,88 @@ handle("player:getSkipTimes", async ({ releaseId, titleRu, titleOriginal, year, 
   }
 });
 
+// AniLiberty (AniLibria) public 1080p catalog & release episodes (no Anixart tokens sent)
+const LIBRIA_ALLOWED_SORTS = new Set(['FRESH_AT_DESC', 'RATING_DESC', 'YEAR_DESC']);
+
+handle("libria:catalog", async ({ query = '', sort = 'FRESH_AT_DESC', page = 1, limit = 20 } = {}) => {
+  const safeSort = LIBRIA_ALLOWED_SORTS.has(sort) ? sort : 'FRESH_AT_DESC';
+  const safePage = Math.max(1, Math.min(200, Math.floor(Number(page) || 1)));
+  const safeLimit = Math.max(1, Math.min(30, Math.floor(Number(limit) || 20)));
+  const cleanQuery = typeof query === 'string' ? query.trim().slice(0, 120) : '';
+
+  const params = new URLSearchParams();
+  params.set('f[sorting]', safeSort);
+  params.set('page', String(safePage));
+  params.set('limit', String(safeLimit));
+  if (cleanQuery) params.set('f[search]', cleanQuery);
+
+  const data = await fetchJsonSafe(`https://aniliberty.top/api/v1/anime/catalog/releases?${params.toString()}`, 6500);
+  if (!data || !Array.isArray(data.data)) {
+    throw new Error("Не удалось загрузить каталог AniLibria");
+  }
+
+  const items = data.data.map((item) => {
+    const posterPath = item?.poster?.optimized?.src || item?.poster?.src || '';
+    return {
+      id: item.id,
+      titleRu: item?.name?.main || '',
+      titleOrig: item?.name?.english || item?.name?.alternative || '',
+      year: item?.year ?? null,
+      episodesTotal: item?.episodes_total ?? null,
+      description: item?.description || '',
+      poster: posterPath ? `https://aniliberty.top${posterPath}` : '',
+    };
+  });
+
+  const pagination = data?.meta?.pagination || {};
+  return {
+    items,
+    page: Number(pagination.current_page || safePage),
+    totalPages: Number(pagination.total_pages || safePage),
+  };
+});
+
+handle("libria:getRelease", async (rawId) => {
+  const id = Math.floor(Number(rawId));
+  if (!Number.isInteger(id) || id < 1) throw new Error("Некорректный ID релиза AniLibria");
+
+  const data = await fetchJsonSafe(`https://aniliberty.top/api/v1/anime/releases/${id}`, 7000);
+  if (!data || !Array.isArray(data.episodes)) {
+    throw new Error("Не удалось получить серии с AniLibria");
+  }
+
+  const posterPath = data?.poster?.optimized?.src || data?.poster?.src || '';
+  const episodes = data.episodes
+    .filter((ep) => ep?.hls_1080 || ep?.hls_720 || ep?.hls_480)
+    .sort((a, b) => Number(a.ordinal || 0) - Number(b.ordinal || 0))
+    .map((ep) => {
+      const qualities = {};
+      if (ep.hls_1080) qualities['1080'] = [{ src: ep.hls_1080, type: 'application/x-mpegURL' }];
+      if (ep.hls_720) qualities['720'] = [{ src: ep.hls_720, type: 'application/x-mpegURL' }];
+      if (ep.hls_480) qualities['480'] = [{ src: ep.hls_480, type: 'application/x-mpegURL' }];
+      const pos = Number(ep.ordinal || 1);
+      return {
+        position: pos,
+        name: ep.name ? `${pos} серия · ${ep.name}` : `${pos} серия`,
+        url: `https://aniliberty.top/api/v1/anime/releases/${id}?id=${id}`,
+        directQualities: qualities,
+        has1080: Boolean(ep.hls_1080),
+        opening: ep.opening || null,
+        ending: ep.ending || null,
+        source: { id: 900001, name: 'Libria', type: { id: 900001, name: 'AniLibria (1080p)' } },
+      };
+    });
+
+  return {
+    id,
+    titleRu: data?.name?.main || '',
+    titleOrig: data?.name?.english || data?.name?.alternative || '',
+    year: data?.year ?? null,
+    poster: posterPath ? `https://aniliberty.top${posterPath}` : '',
+    episodes,
+  };
+});
+
 handle("winApi:showScreenshotFolder", (filePath) => {
   if (typeof filePath === 'string' && fs.existsSync(filePath)) {
     const resolvedFile = path.resolve(filePath).toLowerCase();
@@ -822,7 +982,7 @@ handle("winApi:showScreenshotFolder", (filePath) => {
   return true;
 });
 
-// Custom background image stored in userData
+// Custom background image or animated video (MP4/WebM/GIF) stored in userData
 const bgMetaPath = path.join(app.getPath("userData"), "custom-bg.meta.json");
 const mimeByExt = {
   '.png': 'image/png',
@@ -830,7 +990,10 @@ const mimeByExt = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
 };
+const videoBgExts = new Set(['.mp4', '.webm']);
 
 function clearStoredBackgroundFiles() {
   for (const ext of Object.keys(mimeByExt)) {
@@ -842,24 +1005,37 @@ function clearStoredBackgroundFiles() {
 
 handle("appearance:pickBackground", async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
-    title: "Выберите фон для AnixartMet",
+    title: "Выберите фон (картинку, GIF или видео) для AnixartMet",
     properties: ['openFile'],
-    filters: [{ name: "Изображения", extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
+    filters: [
+      { name: "Фоны (фото и видео)", extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm'] },
+      { name: "Изображения и GIF", extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] },
+      { name: "Видео", extensions: ['mp4', 'webm'] },
+    ],
   });
   if (canceled || !filePaths?.length) return { canceled: true };
   const srcPath = filePaths[0];
   const ext = path.extname(srcPath).toLowerCase();
   const mime = mimeByExt[ext];
-  if (!mime) throw new Error("Неподдерживаемый формат изображения");
+  if (!mime) throw new Error("Неподдерживаемый формат файла");
+  const isVideo = videoBgExts.has(ext);
   const stat = fs.statSync(srcPath);
-  if (stat.size > 20 * 1024 * 1024) throw new Error("Файл слишком большой (максимум 20 МБ)");
+  const maxBytes = isVideo ? 80 * 1024 * 1024 : 20 * 1024 * 1024;
+  if (stat.size > maxBytes) {
+    throw new Error(isVideo ? "Видео слишком большое (максимум 80 МБ)" : "Файл слишком большой (максимум 20 МБ)");
+  }
 
   clearStoredBackgroundFiles();
   const destPath = path.join(app.getPath("userData"), `custom-bg${ext}`);
   fs.copyFileSync(srcPath, destPath);
-  fs.writeFileSync(bgMetaPath, JSON.stringify({ ext, mime, name: path.basename(srcPath) }), 'utf8');
-  const b64 = fs.readFileSync(destPath).toString('base64');
-  return { canceled: false, dataUrl: `data:${mime};base64,${b64}`, name: path.basename(srcPath) };
+  fs.writeFileSync(bgMetaPath, JSON.stringify({ ext, mime, isVideo, name: path.basename(srcPath) }), 'utf8');
+  return {
+    canceled: false,
+    url: `anixbg://bg/file?v=${Date.now()}`,
+    isVideo,
+    mime,
+    name: path.basename(srcPath),
+  };
 });
 
 handle("appearance:loadBackground", () => {
@@ -869,8 +1045,13 @@ handle("appearance:loadBackground", () => {
     if (!meta?.ext || !mimeByExt[meta.ext]) return null;
     const filePath = path.join(app.getPath("userData"), `custom-bg${meta.ext}`);
     if (!fs.existsSync(filePath)) return null;
-    const b64 = fs.readFileSync(filePath).toString('base64');
-    return { dataUrl: `data:${mimeByExt[meta.ext]};base64,${b64}`, name: meta.name || '' };
+    const isVideo = Boolean(meta.isVideo || videoBgExts.has(meta.ext));
+    return {
+      url: `anixbg://bg/file?v=${fs.statSync(filePath).mtimeMs}`,
+      isVideo,
+      mime: mimeByExt[meta.ext],
+      name: meta.name || '',
+    };
   } catch {
     return null;
   }

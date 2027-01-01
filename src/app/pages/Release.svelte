@@ -813,7 +813,7 @@
     }
 
     .clear-vote-btn:hover {
-        background: rgba(204, 46, 86, 0.8);
+        background: rgba(var(--accent-deep-rgb), 0.8);
         color: #fff;
         border-color: transparent;
     }

@@ -41,8 +41,8 @@
 
     .selected {
         opacity: 1;
-        background: var(--accent-soft, rgba(255, 62, 112, 0.16));
-        box-shadow: inset 0 0 0 1px rgba(255, 62, 112, 0.28);
+        background: var(--accent-soft, rgba(var(--accent-rgb), 0.16));
+        box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.28);
     }
 
     .selected::before {
@@ -53,11 +53,11 @@
         bottom: 10px;
         width: 3.5px;
         border-radius: 0 4px 4px 0;
-        background: var(--accent-color, #ff3e70);
-        box-shadow: 0 0 10px rgba(255, 62, 112, 0.7);
+        background: var(--accent-color, var(--accent-color));
+        box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.7);
     }
 
     .selected:hover {
-        background: rgba(255, 62, 112, 0.22);
+        background: rgba(var(--accent-rgb), 0.22);
     }
 </style>

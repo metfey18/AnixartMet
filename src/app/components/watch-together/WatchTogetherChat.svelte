@@ -395,7 +395,7 @@
     }
 
     .wt-pc-close:hover {
-        background: rgba(255, 62, 112, 0.28);
+        background: rgba(var(--accent-rgb), 0.28);
     }
 
     .wt-pc-users {
@@ -420,8 +420,8 @@
     }
 
     .wt-pc-host {
-        background: rgba(255, 62, 112, 0.18);
-        border-color: rgba(255, 62, 112, 0.35);
+        background: rgba(var(--accent-rgb), 0.18);
+        border-color: rgba(var(--accent-rgb), 0.35);
     }
 
     .wt-pc-av-wrap {
@@ -448,7 +448,7 @@
     }
 
     .wt-pc-av-ph {
-        background: linear-gradient(135deg, rgba(255, 62, 112, 0.4), rgba(139, 92, 246, 0.4));
+        background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.4), rgba(139, 92, 246, 0.4));
         color: #fff;
         font-size: 11px;
         font-weight: 800;
@@ -503,7 +503,7 @@
         width: 30px;
         height: 30px;
         border-radius: 50%;
-        background: #ff3e70;
+        background: var(--accent-color);
         color: #fff;
         font-weight: 800;
         font-size: 15px;
@@ -551,8 +551,8 @@
     }
 
     .wt-pc-self {
-        background: rgba(255, 62, 112, 0.28);
-        border-color: rgba(255, 62, 112, 0.36);
+        background: rgba(var(--accent-rgb), 0.28);
+        border-color: rgba(var(--accent-rgb), 0.36);
         border-radius: 11px 11px 4px 11px;
     }
 
@@ -600,7 +600,7 @@
         height: 36px;
         flex-shrink: 0;
         border-radius: 10px;
-        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
         color: #fff;
         font-size: 14px;
         display: flex;

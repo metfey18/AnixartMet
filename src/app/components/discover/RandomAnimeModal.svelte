@@ -647,7 +647,7 @@
     }
 
     .rnd-tab-active {
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
     }
 
@@ -712,7 +712,7 @@
     }
 
     .rnd-mode-active {
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
     }
 
@@ -750,7 +750,7 @@
         font-weight: 600;
         padding: 3px 9px;
         border-radius: 99px;
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
     }
 
@@ -779,8 +779,8 @@
     }
 
     .rnd-genre-pick-active {
-        background: var(--slider-button-active-color, #cc2e56);
-        border-color: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
+        border-color: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
         font-weight: 600;
     }
@@ -885,7 +885,7 @@
     }
 
     .rnd-btn-primary {
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
     }
 

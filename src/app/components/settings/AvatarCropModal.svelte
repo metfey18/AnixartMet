@@ -309,7 +309,7 @@
 
     .crop-zoom-row input[type="range"] {
         flex: 1;
-        accent-color: #cc2e56;
+        accent-color: var(--accent-deep);
     }
 
     .crop-reset-btn {
@@ -346,12 +346,12 @@
     }
 
     .crop-btn-primary {
-        background: #cc2e56;
+        background: var(--accent-deep);
         border-color: transparent;
         color: #fff;
     }
 
     .crop-btn-primary:hover:not(:disabled) {
-        background: #e03763;
+        background: var(--accent-hover);
     }
 </style>

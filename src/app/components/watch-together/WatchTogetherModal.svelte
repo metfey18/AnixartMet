@@ -1090,7 +1090,7 @@
         left: -70px;
         width: 340px;
         height: 220px;
-        background: radial-gradient(ellipse, rgba(255, 62, 112, 0.18), transparent 70%);
+        background: radial-gradient(ellipse, rgba(var(--accent-rgb), 0.18), transparent 70%);
         pointer-events: none;
         z-index: 0;
     }
@@ -1119,9 +1119,9 @@
         width: 40px;
         height: 40px;
         border-radius: 12px;
-        background: rgba(255, 62, 112, 0.16);
-        border: 1px solid rgba(255, 62, 112, 0.35);
-        color: #ff6b93;
+        background: rgba(var(--accent-rgb), 0.16);
+        border: 1px solid rgba(var(--accent-rgb), 0.35);
+        color: var(--accent-soft-hex);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1200,8 +1200,8 @@
     }
 
     .wt-close-btn:hover {
-        background: rgba(255, 62, 112, 0.25);
-        border-color: rgba(255, 62, 112, 0.4);
+        background: rgba(var(--accent-rgb), 0.25);
+        border-color: rgba(var(--accent-rgb), 0.4);
     }
 
     .wt-error {
@@ -1249,7 +1249,7 @@
     }
 
     .wt-av-ph {
-        background: linear-gradient(135deg, rgba(255, 62, 112, 0.35), rgba(139, 92, 246, 0.35));
+        background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.35), rgba(139, 92, 246, 0.35));
         color: #fff;
         font-size: 15px;
         font-weight: 800;
@@ -1295,9 +1295,9 @@
     }
 
     .wt-identity-anix {
-        background: rgba(255, 62, 112, 0.16);
-        border: 1px solid rgba(255, 62, 112, 0.35);
-        color: #ff8fb0;
+        background: rgba(var(--accent-rgb), 0.16);
+        border: 1px solid rgba(var(--accent-rgb), 0.35);
+        color: var(--accent-soft-hex);
     }
 
     .wt-identity-login {
@@ -1350,9 +1350,9 @@
     }
 
     .wt-tab-active {
-        background: linear-gradient(135deg, #ff3e70, #d42b5b);
+        background: linear-gradient(135deg, var(--accent-color), #d42b5b);
         color: #fff;
-        box-shadow: 0 4px 14px rgba(255, 62, 112, 0.3);
+        box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.3);
     }
 
     .wt-setup {
@@ -1393,7 +1393,7 @@
     }
 
     .wt-input:focus {
-        border-color: rgba(255, 62, 112, 0.65);
+        border-color: rgba(var(--accent-rgb), 0.65);
         outline: none;
     }
 
@@ -1427,8 +1427,8 @@
     }
 
     .wt-code-card {
-        background: linear-gradient(135deg, rgba(255, 62, 112, 0.1), rgba(139, 92, 246, 0.06));
-        border-color: rgba(255, 62, 112, 0.25);
+        background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.1), rgba(139, 92, 246, 0.06));
+        border-color: rgba(var(--accent-rgb), 0.25);
     }
 
     .wt-copy-row {
@@ -1526,20 +1526,20 @@
     }
 
     .wt-accent-soft {
-        background: rgba(255, 62, 112, 0.2);
-        border-color: rgba(255, 62, 112, 0.35);
-        color: #ff9ab5;
+        background: rgba(var(--accent-rgb), 0.2);
+        border-color: rgba(var(--accent-rgb), 0.35);
+        color: var(--accent-soft-hex);
     }
 
     .wt-primary-btn {
         height: 40px;
         border-radius: 11px;
-        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
         color: #fff;
         font-weight: 700;
         font-size: 14px;
         flex-shrink: 0;
-        box-shadow: 0 6px 20px rgba(255, 62, 112, 0.28);
+        box-shadow: 0 6px 20px rgba(var(--accent-rgb), 0.28);
         transition: filter 0.15s ease, transform 0.12s ease;
     }
 
@@ -1613,7 +1613,7 @@
 
     .wt-participant-link:hover {
         background: rgba(255, 255, 255, 0.07);
-        border-color: rgba(255, 62, 112, 0.3);
+        border-color: rgba(var(--accent-rgb), 0.3);
     }
 
     .wt-p-meta {
@@ -1659,9 +1659,9 @@
         width: 24px;
         height: 24px;
         border-radius: 7px;
-        background: rgba(255, 62, 112, 0.2);
-        border: 1px solid rgba(255, 62, 112, 0.35);
-        color: #ff8fb0;
+        background: rgba(var(--accent-rgb), 0.2);
+        border: 1px solid rgba(var(--accent-rgb), 0.35);
+        color: var(--accent-soft-hex);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1704,7 +1704,7 @@
         width: 34px;
         height: 34px;
         border-radius: 50%;
-        background: #ff3e70;
+        background: var(--accent-color);
         color: #fff;
         font-weight: 800;
         font-size: 16px;
@@ -1752,8 +1752,8 @@
     }
 
     .wt-msg-self {
-        background: rgba(255, 62, 112, 0.2);
-        border-color: rgba(255, 62, 112, 0.3);
+        background: rgba(var(--accent-rgb), 0.2);
+        border-color: rgba(var(--accent-rgb), 0.3);
         border-radius: 12px 12px 4px 12px;
     }
 
@@ -1795,7 +1795,7 @@
         padding: 0 16px;
         flex-shrink: 0;
         border-radius: 10px;
-        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
         color: #fff;
         font-weight: 700;
         font-size: 13px;
@@ -1886,7 +1886,7 @@
     }
 
     .wt-dot-inroom {
-        background: #ff3e70;
+        background: var(--accent-color);
     }
 
     .wt-in-room-badge {
@@ -1947,7 +1947,7 @@
 
     .wt-add-btn,
     .wt-play-s-btn {
-        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
         border-color: transparent;
         color: #fff;
     }
@@ -2001,6 +2001,6 @@
 
     .wt-tunnel-check input {
         margin-top: 3px;
-        accent-color: #ff3e70;
+        accent-color: var(--accent-color);
     }
 </style>

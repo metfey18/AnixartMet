@@ -1,7 +1,7 @@
 <script>
     import { onMount, onDestroy } from "svelte";
 
-    let currentVersion = "AnixartMet v1.0.8";
+    let currentVersion = "AnixartMet v1.2.2";
     let checking = false;
     let downloading = false;
     let downloadPercent = 0;
@@ -184,7 +184,7 @@
         border: none;
         padding: 0;
         margin-top: 2px;
-        color: #ff6b93;
+        color: var(--accent-soft-hex);
         font-size: 13.5px;
         font-weight: 600;
         text-decoration: underline;
@@ -193,7 +193,7 @@
     }
 
     .app-repo-link:hover {
-        color: #ff8fb0;
+        color: var(--accent-soft-hex);
     }
 
     .app-description {
@@ -241,13 +241,13 @@
     }
 
     .upd-btn-primary {
-        background: #cc2e56;
+        background: var(--accent-deep);
         border-color: transparent;
         color: #fff;
     }
 
     .upd-btn-primary:hover:not(:disabled) {
-        background: #e03763;
+        background: var(--accent-hover);
     }
 
     .upd-btn-install {
@@ -271,7 +271,7 @@
 
     .upd-progress-bar {
         height: 100%;
-        background: #cc2e56;
+        background: var(--accent-deep);
         transition: width 0.15s ease;
     }
 

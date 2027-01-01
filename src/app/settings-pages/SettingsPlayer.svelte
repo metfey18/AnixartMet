@@ -2,7 +2,6 @@
     import Separator from "../components/elements/Separator.svelte";
     import CheckboxElement from "../components/settings/CheckboxElement.svelte";
     import DropdownElement from "../components/settings/DropdownElement.svelte";
-    import HotkeyElement from "../components/settings/HotkeyElement.svelte";
     import TextboxParam from "../components/settings/TextboxElement.svelte";
     import TitleElement from "../components/settings/TitleElement.svelte";
     import { playerSettingsStore } from "../components/stores/pageHistory.js";
@@ -78,6 +77,18 @@
         description="После окончания серии плеер автоматически начинает следующий эпизод."
         value={playerSettings.autoplayEpisode}
         onChangeCallback={(e) => updateKey("autoplayEpisode", e)}
+    />
+    <CheckboxElement
+        title="Обратный отсчёт до следующей серии"
+        description="За 12 секунд до конца показывает карточку с превью и таймером «Сейчас / Отмена»."
+        value={playerSettings.autoNextCountdown ?? true}
+        onChangeCallback={(e) => updateKey("autoNextCountdown", e)}
+    />
+    <CheckboxElement
+        title="Эмбиент-подсветка (Ambilight)"
+        description="Мягкое свечение вокруг кадра в цвет текущего видео."
+        value={playerSettings.ambilight ?? true}
+        onChangeCallback={(e) => updateKey("ambilight", e)}
     />
     <CheckboxElement
         title="Запоминать позицию просмотра"
@@ -175,110 +186,11 @@
 
     <TitleElement title="Горячие клавиши" />
 
-    <HotkeyElement
-        title="Воспроизведение/Пауза"
-        value={playerSettings.hotkeys.hotkeyPlayPause}
-        onSetHotKey={(e) => {
-            playerSettings.hotkeys.hotkeyPlayPause = e;
-            let hK = playerSettings.hotkeys;
-
-            updateKey("hotkeys", {
-                hotkeyPlayPause: e,
-                ...hK,
-            });
-        }}
-    />
-    <HotkeyElement
-        title="Вход/выход в полноэкранный режим"
-        value={playerSettings.hotkeys.hotkeyFullscreen}
-        onSetHotKey={(e) => {
-            playerSettings.hotkeys.hotkeyFullscreen = e;
-            let hK = playerSettings.hotkeys;
-
-            updateKey("hotkeys", {
-                hotkeyFullscreen: e,
-                ...hK,
-            });
-        }}
-    />
-    <HotkeyElement
-        title="Следующий эпизод"
-        value={playerSettings.hotkeys.hotkeyNextEpisode}
-        onSetHotKey={(e) => {
-            playerSettings.hotkeys.hotkeyNextEpisode = e;
-            let hK = playerSettings.hotkeys;
-
-            updateKey("hotkeys", {
-                hotkeyNextEpisode: e,
-                ...hK,
-            });
-        }}
-    />
-    <HotkeyElement
-        title="Предыдущий эпизод"
-        value={playerSettings.hotkeys.hotkeyPrevEpisode}
-        onSetHotKey={(e) => {
-            playerSettings.hotkeys.hotkeyPrevEpisode = e;
-            let hK = playerSettings.hotkeys;
-
-            updateKey("hotkeys", {
-                hotkeyPrevEpisode: e,
-                ...hK,
-            });
-        }}
-    />
-    <HotkeyElement
-        title="Пропуск опенинга"
-        value={playerSettings.hotkeys.hotkeySkipOpening}
-        onSetHotKey={(e) => {
-            playerSettings.hotkeys.hotkeySkipOpening = e;
-            let hK = playerSettings.hotkeys;
-
-            updateKey("hotkeys", {
-                hotkeySkipOpening: e,
-                ...hK,
-            });
-        }}
-    />
-    <HotkeyElement
-        title="Перемотка вперёд"
-        value={playerSettings.hotkeys.hotkeyForward}
-        onSetHotKey={(e) => {
-            playerSettings.hotkeys.hotkeyForward = e;
-            let hK = playerSettings.hotkeys;
-
-            updateKey("hotkeys", {
-                hotkeyForward: e,
-                ...hK,
-            });
-        }}
-    />
-    <HotkeyElement
-        title="Перемотка назад"
-        value={playerSettings.hotkeys.hotkeyBackward}
-        onSetHotKey={(e) => {
-            playerSettings.hotkeys.hotkeyBackward = e;
-            let hK = playerSettings.hotkeys;
-
-            updateKey("hotkeys", {
-                hotkeyBackward: e,
-                ...hK,
-            });
-        }}
-    />
-    <HotkeyElement
-        title="Отключить/включить звук"
-        value={playerSettings.hotkeys.hotkeyMute}
-        onSetHotKey={(e) => {
-            playerSettings.hotkeys.hotkeyMute = e;
-            let hK = playerSettings.hotkeys;
-
-            updateKey("hotkeys", {
-                hotkeyMute: e,
-                ...hK,
-            });
-        }}
-    />
+    <div class="mobile-sync-card flex-column">
+        <span class="ms-desc">
+            Все горячие клавиши плеера и приложения перенесены в удобный раздел <b>«Горячие клавиши»</b> в меню слева — там есть проверка конфликтов, сброс и добавлены клавиши для скриншота и быстрого поиска.
+        </span>
+    </div>
 </div>
 
 <style>
@@ -343,7 +255,7 @@
         height: 34px;
         padding: 0 14px;
         border-radius: 8px;
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
         font-weight: 700;
         font-size: 13px;

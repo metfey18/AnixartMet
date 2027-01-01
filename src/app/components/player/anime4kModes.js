@@ -64,8 +64,20 @@ export function resolveUpscaleStages(mode, customPipeline) {
         case 22: // Denoise + Restore: Bilateral + CNNUL
             classes = [BilateralMean, CNNUL];
             break;
-        case 23: // CAS Only (AMD Contrast Adaptive Sharpening, ultra-fast)
+        case 23: // CAS + Deband + Catmull-Rom Only (ultra-fast)
             classes = [];
+            break;
+        case 24: // Full HD Pro: DenoiseCNNx2VL + CNNUL (crisp 720p -> 1080p/1440p without plastic look)
+            classes = [DenoiseCNNx2VL, CNNUL];
+            break;
+        case 25: // Bluray Clean: CNNSoftM + ModeA+A (native 1080p polish)
+            classes = [CNNSoftM, ModeAA];
+            break;
+        case 26: // Remaster Pro: DenoiseCNNx2VL + GANUUL (720p Kodik -> crisp Blu-ray remaster)
+            classes = [DenoiseCNNx2VL, GANUUL];
+            break;
+        case 27: // Dark Anime / Night: BilateralMean + CNNUL (anti-banding + chroma cleanup)
+            classes = [BilateralMean, CNNUL];
             break;
         case 99: { // Custom 3-stage user preset
             classes = [];

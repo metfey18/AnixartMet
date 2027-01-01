@@ -332,7 +332,7 @@
         transform: translateY(-2px);
         border-color: rgba(255, 110, 148, 0.3);
         box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32),
-                    0 0 16px rgba(255, 62, 112, 0.12);
+                    0 0 16px rgba(var(--accent-rgb), 0.12);
     }
 
     .friends-title {

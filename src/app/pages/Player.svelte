@@ -34,6 +34,7 @@
     } from "../playbackPositions.js";
     import { renderAnime4K } from "../components/player/anime4kRenderer.js";
     import { playerSettingsStore } from "../components/stores/pageHistory.js";
+    import { normalizeHotkeys, matchesKeyboardEvent } from "../hotkeys.js";
     import utils from "../utils";
 
     let anime4kModulePromise = null;
@@ -77,6 +78,7 @@
 
     let video,
         canvas,
+        ambilightCanvas,
         timePos,
         volControl,
         timeout,
@@ -84,6 +86,169 @@
         hls,
         currentEpisode,
         startTimestamp;
+
+    let ambilightTimer = null;
+    let ambilightSeeded = false;
+    let audioCtx = null;
+    let audioSource = null;
+    let audioGain = null;
+    let audioCompressor = null;
+    let audioChainActive = false;
+
+    let nextCountdown = null;
+    let countdownDismissed = false;
+    let switchToast = "";
+    let switchToastTimer = null;
+    let pendingPreserveTime = null;
+    let pendingPreserveAutoPlay = true;
+    let pendingSwitchLabel = "";
+
+    let visualSettings = { ...utils.playerVisualDefaultSettings };
+    const visualSettingsRaw = localStorageWritable(
+        "playerVisualSettings",
+        utils.playerVisualDefaultSettings,
+    );
+    const unsubscribeVisualSettings = visualSettingsRaw.subscribe((value) => {
+        visualSettings = { ...utils.playerVisualDefaultSettings, ...(value || {}) };
+        applyAudioBoostState();
+    });
+
+    $: videoFilterStyle =
+        visualSettings.brightness !== 100 ||
+        visualSettings.contrast !== 100 ||
+        visualSettings.saturation !== 100
+            ? `filter: brightness(${visualSettings.brightness}%) contrast(${visualSettings.contrast}%) saturate(${visualSettings.saturation}%);`
+            : "";
+
+    function showSwitchToast(text) {
+        switchToast = text;
+        clearTimeout(switchToastTimer);
+        switchToastTimer = setTimeout(() => (switchToast = ""), 3200);
+    }
+
+    function updateVisualSettings(patch) {
+        const next = { ...visualSettings, ...patch };
+        visualSettings = next;
+        visualSettingsRaw.set(next);
+        applyAudioBoostState();
+    }
+
+    function resetVisualSettings() {
+        const next = { ...utils.playerVisualDefaultSettings };
+        visualSettings = next;
+        visualSettingsRaw.set(next);
+        applyAudioBoostState();
+    }
+
+    function applyAudioBoostState() {
+        if (!video) return;
+        const boostPct = Math.max(100, Math.min(200, Number(visualSettings?.volumeBoost ?? 100)));
+        const wantNormalize = Boolean(visualSettings?.normalizeAudio);
+        const needWebAudio = boostPct > 100 || wantNormalize;
+
+        if (!needWebAudio && !audioChainActive) return;
+
+        if (!audioChainActive && needWebAudio) {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                audioCtx = new AudioCtx();
+                audioSource = audioCtx.createMediaElementSource(video);
+                audioCompressor = audioCtx.createDynamicsCompressor();
+                audioCompressor.threshold.value = -24;
+                audioCompressor.knee.value = 28;
+                audioCompressor.ratio.value = 8;
+                audioCompressor.attack.value = 0.003;
+                audioCompressor.release.value = 0.25;
+                audioGain = audioCtx.createGain();
+                audioSource.connect(audioGain);
+                audioGain.connect(audioCtx.destination);
+                audioChainActive = true;
+            } catch (err) {
+                console.warn("[AudioBoost] init failed:", err?.message || err);
+                return;
+            }
+        }
+
+        if (audioChainActive && audioGain && audioCompressor && audioSource && audioCtx) {
+            try {
+                audioSource.disconnect();
+                audioCompressor.disconnect();
+                if (wantNormalize) {
+                    audioSource.connect(audioCompressor);
+                    audioCompressor.connect(audioGain);
+                } else {
+                    audioSource.connect(audioGain);
+                }
+                audioGain.gain.value = boostPct / 100;
+                if (audioCtx.state === "suspended" && !video.paused) {
+                    audioCtx.resume().catch(() => {});
+                }
+            } catch {}
+        }
+    }
+
+    function updateAmbilightFrame() {
+        if (
+            !ambilightCanvas ||
+            !video ||
+            isPaused ||
+            isPip ||
+            !(playerSettings?.ambilight ?? true) ||
+            video.readyState < 2
+        ) {
+            return;
+        }
+        const ctx = ambilightCanvas.getContext("2d", { alpha: false });
+        if (!ctx) return;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        try {
+            if (!ambilightSeeded) {
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = "#000";
+                ctx.fillRect(0, 0, ambilightCanvas.width, ambilightCanvas.height);
+                ctx.globalAlpha = 0.5;
+                ctx.drawImage(video, 0, 0, ambilightCanvas.width, ambilightCanvas.height);
+                ambilightSeeded = true;
+            } else {
+                // Soft temporal cross-fade so camera cuts blend smoothly without harsh flashes
+                ctx.globalAlpha = 0.14;
+                ctx.drawImage(video, 0, 0, ambilightCanvas.width, ambilightCanvas.height);
+            }
+            ctx.globalAlpha = 1;
+        } catch {}
+    }
+
+    function changeAmbilight(enabled, intensity) {
+        persistPlayerSettings({
+            ...playerSettings,
+            ambilight: Boolean(enabled),
+            ambilightIntensity: Math.max(10, Math.min(100, Number(intensity ?? 45))),
+        });
+        if (enabled) {
+            tick().then(updateAmbilightFrame);
+        }
+    }
+
+    function getNextEpisode() {
+        if (!currentEpisode || !Array.isArray(args?.episodes)) return null;
+        const idx = args.episodes.findIndex((ep) => ep.position === currentEpisode.position);
+        return idx >= 0 ? (args.episodes[idx + 1] ?? null) : null;
+    }
+
+    function playNextEpisodeNow() {
+        const nextEp = nextCountdown?.episode || getNextEpisode();
+        nextCountdown = null;
+        countdownDismissed = false;
+        ambilightSeeded = false;
+        if (nextEp) playVideo(nextEp);
+    }
+
+    function cancelNextCountdown() {
+        countdownDismissed = true;
+        nextCountdown = null;
+    }
 
     let progressPercent = 0, loadedPercent = 0;
 
@@ -113,13 +278,21 @@
     const unsubscribeUpscaleSettings = upscaleSettingsRaw.subscribe((value) => {
         upscaleSettings = value;
         upscaleSession?.updateAdjustments?.({
-            sharpness: Number(value?.sharpness ?? 35) / 100,
-            vibrance: Number(value?.vibrance ?? 0) / 100,
+            sharpness: Number(value?.sharpness ?? 50) / 100,
+            vibrance: Number(value?.vibrance ?? 10) / 100,
+            deband: Number(value?.deband ?? 35) / 100,
+            dehalo: Number(value?.dehalo ?? 65) / 100,
+            lineDarken: Number(value?.lineDarken ?? 30) / 100,
+            clarity: Number(value?.clarity ?? 25) / 100,
+            chromaDenoise: Number(value?.chromaDenoise ?? 35) / 100,
+            compareSplit,
         });
     });
 
     let upscaleEnabled = upscaleSettings.enabled;
     let upscaleVisible = false;
+    let compareSplit = 0; // 0 = off, 0.1..0.9 = vertical Before/After divider
+    let upscaleStats = null; // { native, target, frameMs }
     let isPip = false;
     let mediaSession;
     let mediaStartupTimeout;
@@ -176,6 +349,16 @@
         opSkipped = false;
         edSkipped = false;
         if (!release || !episode) return;
+        if (episode.opening || episode.ending) {
+            const toSeg = (seg) =>
+                seg && typeof seg.start === "number" && typeof seg.stop === "number" && seg.stop > seg.start + 3
+                    ? { start: seg.start, end: seg.stop }
+                    : null;
+            const op = toSeg(episode.opening);
+            const ed = toSeg(episode.ending);
+            skipTimes = op || ed ? { op, ed } : null;
+            return;
+        }
         try {
             const res = await window.playerTools?.getSkipTimes?.({
                 releaseId: release.id,
@@ -374,7 +557,7 @@
     }
 
     function syncEpisodeToAnixart(release, sourceId, episodePosition) {
-        if (!anixSession || playingSettings.disableHistory || sourceId == null || !release?.id) return;
+        if (!anixSession || playingSettings.disableHistory || sourceId == null || !release?.id || release.isLibriaDirect) return;
         const key = `${release.id}:${sourceId}:${episodePosition}`;
         if (syncedAnixartKey === key) return;
         syncedAnixartKey = key;
@@ -602,6 +785,7 @@
         if (!video || video.muted) return;
 
         saveVolumePreference(video.volume);
+        applyAudioBoostState();
     }
 
     function syncVolumeUI(volume = video?.volume ?? 0) {
@@ -691,6 +875,9 @@
         playbackError = null;
         loading = true;
         loadedPercent = 0;
+        nextCountdown = null;
+        countdownDismissed = false;
+        ambilightSeeded = false;
         // Bound startup only. Buffering after the first frame is handled by the player.
         mediaStartupTimeout = setTimeout(() => {
             failPlayback(session, "Источник видео не ответил вовремя");
@@ -769,7 +956,7 @@
         }
     }
 
-    async function playVideo(episode, release = args.release, episodes = args.episodes) {
+    async function playVideo(episode, release = args.release, episodes = args.episodes, options = {}) {
         if (destroyed) return;
         persistCurrentPosition(true);
         episodeLookup?.abort();
@@ -780,7 +967,7 @@
         const source = getEpisodeSource(episode, episodes);
 
         const playback = await getEpisodePlayback(
-            episode.url, source?.name, playingSettings.defaultQuality, lookup.signal,
+            episode.url, source?.name, playingSettings.defaultQuality, lookup.signal, episode.directQualities,
         ).catch(() => null);
         if (lookup.signal.aborted) return;
         episodeLookup = null;
@@ -788,6 +975,15 @@
         if (!playback) {
             playbackError = `${episode.name} — не удалось получить ссылку на серию`;
             return;
+        }
+
+        if (Number.isFinite(options?.preserveTime) && options.preserveTime > 0) {
+            pendingPreserveTime = options.preserveTime;
+            pendingPreserveAutoPlay = options.autoPlay !== false;
+            pendingSwitchLabel = options.switchLabel || "";
+        } else {
+            pendingPreserveTime = null;
+            pendingSwitchLabel = "";
         }
 
         await startPlayback(loadMedia(playback, { episode, source, release, episodes, playback }));
@@ -858,7 +1054,23 @@
         }
 
         const epKey = `${release.id}:${sourceId ?? "any"}:${episode.position}`;
-        if (!isRemoteSwitch && isSavePositionEnabled(playerSettings) && resumedEpisodeKey !== epKey) {
+        if (pendingPreserveTime !== null) {
+            const target = pendingPreserveTime;
+            const shouldPlay = pendingPreserveAutoPlay;
+            const label = pendingSwitchLabel;
+            pendingPreserveTime = null;
+            pendingSwitchLabel = "";
+            resumedEpisodeKey = epKey;
+            const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+            const safeTarget = dur > 0 ? Math.min(target, Math.max(0, dur - 0.5)) : target;
+            video.currentTime = safeTarget;
+            currentTime = utils.returnFormatedTime(safeTarget);
+            if (dur > 0) progressPercent = (safeTarget / dur) * 100;
+            if (!shouldPlay) video.pause();
+            if (label) {
+                showSwitchToast(`Переключено: ${label} · ${utils.returnFormatedTime(safeTarget)}`);
+            }
+        } else if (!isRemoteSwitch && isSavePositionEnabled(playerSettings) && resumedEpisodeKey !== epKey) {
             resumedEpisodeKey = epKey;
             const saved = getPlaybackPosition(release.id, sourceId, episode.position);
             if (saved && saved.currentTime >= 10) {
@@ -895,8 +1107,15 @@
         });
     }
 
+    function changeCompareSplit(nextVal) {
+        const clamped = Math.max(0, Math.min(0.95, Number(nextVal) || 0));
+        compareSplit = clamped;
+        upscaleSession?.updateAdjustments?.({ compareSplit: clamped });
+    }
+
     function stopUpscale() {
         upscaleVisible = false;
+        upscaleStats = null;
         const previous = upscaleSession;
         upscaleSession = undefined;
         previous?.controller.abort();
@@ -945,11 +1164,22 @@
             const stages = resolveUpscaleStages(upscaleSettings.mode, upscaleSettings.customPipeline);
             const handle = await renderAnime4K(video, canvas, stages, {
                 signal: controller.signal,
-                sharpness: (Number(upscaleSettings.sharpness ?? 35)) / 100,
-                vibrance: (Number(upscaleSettings.vibrance ?? 0)) / 100,
+                sharpness: (Number(upscaleSettings.sharpness ?? 50)) / 100,
+                vibrance: (Number(upscaleSettings.vibrance ?? 10)) / 100,
+                deband: (Number(upscaleSettings.deband ?? 35)) / 100,
+                dehalo: (Number(upscaleSettings.dehalo ?? 65)) / 100,
+                lineDarken: (Number(upscaleSettings.lineDarken ?? 30)) / 100,
+                clarity: (Number(upscaleSettings.clarity ?? 25)) / 100,
+                chromaDenoise: (Number(upscaleSettings.chromaDenoise ?? 35)) / 100,
+                compareSplit,
                 targetRes,
                 onFrame: () => {
                     upscaleVisible = true;
+                },
+                onStats: (st) => {
+                    if (!controller.signal.aborted && upscaleSession?.controller === controller) {
+                        upscaleStats = st;
+                    }
                 },
                 onError,
             });
@@ -997,6 +1227,7 @@
         };
 
         saveVolumePreference(video.volume);
+        applyAudioBoostState();
 
         video.onloadedmetadata = () => {
             video.defaultPlaybackRate = playbackRate;
@@ -1058,76 +1289,50 @@
 
         window.addEventListener("keydown", (e) => {
             if (e.target?.closest?.("input, textarea, [contenteditable='true']")) return;
-            pressedKeys.add(e.code);
 
-            for (const [action, keys] of Object.entries(
-                playerSettings.hotkeys,
-            )) {
-                if (keys.length !== pressedKeys.size) continue;
-
-                if (keys.every((key) => pressedKeys.has(key))) {
-                    switch (action) {
-                        case "hotkeyPlayPause":
-                            if (video.paused) startPlayback();
-                            else video.pause();
-                            break;
-
-                        case "hotkeyMute":
-                            video.muted = !video.muted;
-                            break;
-
-                        case "hotkeyFullscreen":
-                            isFullscreen
-                                ? elecWindow.exitFullscreen()
-                                : elecWindow.enterFullscreen();
-                            break;
-
-                        case "hotkeyForward":
-                            seekByStep(Number(playingSettings.seekStep ?? 10));
-                            break;
-
-                        case "hotkeyBackward":
-                            seekByStep(-Number(playingSettings.seekStep ?? 10));
-                            break;
-
-                        case "hotkeySkipOpening":
-                            if (skipTimes?.op && video.currentTime >= skipTimes.op.start - 5 && video.currentTime < skipTimes.op.end - 2) {
-                                skipSegment("op");
-                            } else {
-                                seekByStep(Number(playingSettings.skipOpeningSeconds ?? 85));
-                            }
-                            break;
-
-                        case "hotkeyNextEpisode":
-                            changeEpisode(1);
-                            break;
-
-                        case "hotkeyPrevEpisode":
-                            changeEpisode(-1);
-                            break;
-                    }
-
-                    pressedKeys.clear();
-                    break;
+            if (e.code === "Escape") {
+                if (getWatchTogetherState().chatOpen) {
+                    setWatchTogetherChatOpen(false);
+                    return;
                 }
+                if (isFullscreen) {
+                    elecWindow.exitFullscreen();
+                    return;
+                }
+                if (args.release?.isLibriaDirect) {
+                    updateViewportComponent(5, { searchMode: "libria", query: "" });
+                } else {
+                    updateViewportComponent(8, { id: args.release.id });
+                }
+                return;
             }
 
-            switch (e.code) {
-                case "F12":
-                    e.preventDefault();
-                    takeScreenshot();
-                    break;
-                case "Escape":
-                    if (getWatchTogetherState().chatOpen) {
-                        setWatchTogetherChatOpen(false);
-                        return;
-                    }
-                    if (isFullscreen) {
-                        elecWindow.exitFullscreen();
-                        return;
-                    }
-                    updateViewportComponent(8, { id: args.release.id });
-                    break;
+            const hotkeys = normalizeHotkeys(playerSettings?.hotkeys);
+            if (matchesKeyboardEvent(e, hotkeys.hotkeyScreenshot)) {
+                e.preventDefault();
+                takeScreenshot();
+            } else if (matchesKeyboardEvent(e, hotkeys.hotkeyPlayPause)) {
+                e.preventDefault();
+                if (video.paused) startPlayback();
+                else video.pause();
+            } else if (matchesKeyboardEvent(e, hotkeys.hotkeyMute)) {
+                video.muted = !video.muted;
+            } else if (matchesKeyboardEvent(e, hotkeys.hotkeyFullscreen)) {
+                isFullscreen ? elecWindow.exitFullscreen() : elecWindow.enterFullscreen();
+            } else if (matchesKeyboardEvent(e, hotkeys.hotkeyForward)) {
+                seekByStep(Number(playingSettings.seekStep ?? 10));
+            } else if (matchesKeyboardEvent(e, hotkeys.hotkeyBackward)) {
+                seekByStep(-Number(playingSettings.seekStep ?? 10));
+            } else if (matchesKeyboardEvent(e, hotkeys.hotkeySkipOpening)) {
+                if (skipTimes?.op && video.currentTime >= skipTimes.op.start - 5 && video.currentTime < skipTimes.op.end - 2) {
+                    skipSegment("op");
+                } else {
+                    seekByStep(Number(playingSettings.skipOpeningSeconds ?? 85));
+                }
+            } else if (matchesKeyboardEvent(e, hotkeys.hotkeyNextEpisode)) {
+                changeEpisode(1);
+            } else if (matchesKeyboardEvent(e, hotkeys.hotkeyPrevEpisode)) {
+                changeEpisode(-1);
             }
         }, listenerOptions);
 
@@ -1186,6 +1391,9 @@
 
         video.onplay = (e) => {
             isPaused = false;
+            if (audioCtx?.state === "suspended") {
+                audioCtx.resume().catch(() => {});
+            }
             if (pendingEpisode) return;
             loading = false;
             if (!currentEpisode) return;
@@ -1260,8 +1468,36 @@
                     activeSkipPrompt = null;
                 }
             }
+            // Next episode countdown card (last 12s before episode end)
+            const wtStateNow = getWatchTogetherState();
+            const canAutoNext =
+                (playerSettings?.autoNextCountdown ?? true) &&
+                (playerSettings?.autoplayEpisode ?? true) &&
+                !countdownDismissed &&
+                !isScrubbing &&
+                !pendingEpisode &&
+                (!wtStateNow.active || wtStateNow.mode === "host");
+            const nextEp = canAutoNext ? getNextEpisode() : null;
+            if (canAutoNext && nextEp && Number.isFinite(video.duration) && video.duration > 30) {
+                const remaining = video.duration - video.currentTime;
+                if (remaining <= 12 && remaining > 0.2) {
+                    nextCountdown = {
+                        episode: nextEp,
+                        secondsLeft: Math.max(1, Math.ceil(remaining)),
+                        total: 12,
+                        previewImage: args.release?.image || args.release?.screenshot_images?.[0] || "",
+                    };
+                } else if (nextCountdown) {
+                    nextCountdown = null;
+                }
+            } else if (nextCountdown) {
+                nextCountdown = null;
+            }
+
             persistCurrentPosition(false);
         };
+
+        ambilightTimer = setInterval(updateAmbilightFrame, 65);
 
         isPaused = true;
         wtDriftTimer = setInterval(() => {
@@ -1463,9 +1699,19 @@
         wtMediaController?.abort();
         clearInterval(wtDriftTimer);
         clearInterval(wtHeartbeatTimer);
+        clearInterval(ambilightTimer);
         clearTimeout(wtBufferingTimer);
         clearTimeout(resumeToastTimer);
         clearTimeout(screenshotToastTimer);
+        clearTimeout(switchToastTimer);
+        if (audioCtx) {
+            try { audioCtx.close(); } catch {}
+            audioCtx = null;
+            audioSource = null;
+            audioGain = null;
+            audioCompressor = null;
+            audioChainActive = false;
+        }
         if (wtIsBufferingSent) {
             wtIsBufferingSent = false;
             sendWatchTogetherBuffering(false);
@@ -1475,6 +1721,7 @@
         unsubscribePlayerSettings();
         unsubscribePlayingSettings();
         unsubscribeUpscaleSettings();
+        unsubscribeVisualSettings();
         unsubscribeFullscreen?.();
         unsubscribeWtControl?.();
         unsubscribeWtSync?.();
@@ -1592,15 +1839,26 @@
         {changeAspectRatio}
         {changePlaybackRate}
         {playbackRate}
+        {compareSplit}
+        onChangeCompareSplit={changeCompareSplit}
+        {upscaleStats}
         onUserSeek={notifyUserSeek}
         onTakeScreenshot={takeScreenshot}
         {skipTimes}
         {activeSkipPrompt}
         {skipToast}
         skipOpeningSeconds={Number(playingSettings.skipOpeningSeconds ?? 85)}
-        seekStep={Number(playingSettings.seekStep ?? 10)}
         onSkipSegment={skipSegment}
-        onSeekByStep={seekByStep}
+        ambilightEnabled={playerSettings?.ambilight ?? true}
+        ambilightIntensity={Number(playerSettings?.ambilightIntensity ?? 45)}
+        onChangeAmbilight={changeAmbilight}
+        {visualSettings}
+        onUpdateVisualSettings={updateVisualSettings}
+        onResetVisualSettings={resetVisualSettings}
+        {nextCountdown}
+        onPlayNextNow={playNextEpisodeNow}
+        onCancelNextCountdown={cancelNextCountdown}
+        {switchToast}
         onSendReaction={sendWatchTogetherReaction}
         aspectRatio={utils.aspectRatioValues.find(
             (x) => x.value == playerSettings.defaultAspectRatio,
@@ -1621,10 +1879,30 @@
         </div>
     {/if}
 
+    {#if (playerSettings?.ambilight ?? true) && !isPip}
+        <canvas
+            class="ambilight-canvas"
+            width="16"
+            height="9"
+            style="opacity: {Math.max(0.12, Math.min(0.92, (Number(playerSettings?.ambilightIntensity ?? 45) / 100) * 1.25))};"
+            bind:this={ambilightCanvas}
+            aria-hidden="true"
+        ></canvas>
+        <div class="ambilight-vignette" aria-hidden="true"></div>
+    {/if}
+
+    {#if upscaleVisible && !isPip && compareSplit > 0.001}
+        <div class="compare-badges" aria-hidden="true">
+            <span class="compare-pill">ОРИГИНАЛ</span>
+            <span class="compare-pill compare-pill-pro">WEBGPU PRO</span>
+        </div>
+    {/if}
+
     {#if upscaleEnabled && avaliableGPU}
         <canvas
             class="player-canvas {aspectRatio}"
             class:waiting-for-frame={!upscaleVisible || isPip}
+            style={videoFilterStyle}
             bind:this={canvas}
         ></canvas>
     {/if}
@@ -1632,6 +1910,7 @@
         class="player-video {aspectRatio}"
         crossorigin="anonymous"
         class:waiting-for-frame={upscaleVisible || isPip}
+        style={videoFilterStyle}
         bind:this={video}
     ></video>
 </div>
@@ -1663,7 +1942,7 @@
     }
 
     .pip-return-btn {
-        background: #cc2e56;
+        background: var(--accent-deep);
         color: #fff;
         border: none;
         border-radius: 10px;
@@ -1674,7 +1953,7 @@
     }
 
     .pip-return-btn:hover {
-        background: #e03763;
+        background: var(--accent-hover);
     }
 
     .playback-error {
@@ -1706,7 +1985,7 @@
     }
 
     .resume-restart-btn {
-        background: rgba(204, 46, 86, 0.85);
+        background: rgba(var(--accent-deep-rgb), 0.85);
         color: #fff;
         border-radius: 7px;
         padding: 4px 10px;
@@ -1715,7 +1994,7 @@
     }
 
     .resume-restart-btn:hover {
-        background: #cc2e56;
+        background: var(--accent-deep);
     }
 
     .screenshot-toast {
@@ -1861,7 +2140,7 @@
         display: inline-block;
         box-sizing: border-box;
         animation: rotation 1s linear infinite;
-        z-index: 1;
+        z-index: 4;
     }
 
     @keyframes rotation {
@@ -1913,5 +2192,82 @@
 
     .anidesk-player {
         background-color: black;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .ambilight-canvas {
+        position: absolute;
+        inset: -8%;
+        width: 116%;
+        height: 116%;
+        object-fit: cover;
+        filter: blur(88px) saturate(1.38) brightness(0.95);
+        -webkit-mask-image: radial-gradient(
+            ellipse 76% 80% at 50% 50%,
+            rgba(0, 0, 0, 1) 0%,
+            rgba(0, 0, 0, 0.85) 48%,
+            rgba(0, 0, 0, 0.42) 74%,
+            rgba(0, 0, 0, 0.12) 90%,
+            rgba(0, 0, 0, 0) 100%
+        );
+        mask-image: radial-gradient(
+            ellipse 76% 80% at 50% 50%,
+            rgba(0, 0, 0, 1) 0%,
+            rgba(0, 0, 0, 0.85) 48%,
+            rgba(0, 0, 0, 0.42) 74%,
+            rgba(0, 0, 0, 0.12) 90%,
+            rgba(0, 0, 0, 0) 100%
+        );
+        transition: opacity 0.45s ease;
+        pointer-events: none;
+        z-index: 0;
+        transform: translateZ(0);
+    }
+
+    .ambilight-vignette {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background: radial-gradient(
+            ellipse 86% 88% at 50% 50%,
+            rgba(0, 0, 0, 0) 52%,
+            rgba(0, 0, 0, 0.34) 78%,
+            rgba(0, 0, 0, 0.88) 100%
+        );
+    }
+
+    .player-canvas,
+    .player-video {
+        z-index: 1;
+    }
+
+    .compare-badges {
+        position: absolute;
+        top: 22px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 18px;
+        z-index: 6;
+        pointer-events: none;
+    }
+
+    .compare-pill {
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(16, 15, 23, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: #f4f2f8;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+    }
+
+    .compare-pill-pro {
+        background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.9), rgba(var(--accent-deep-rgb), 0.9));
+        border-color: transparent;
+        color: #fff;
     }
 </style>

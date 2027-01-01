@@ -40,33 +40,26 @@
     export let activeSkipPrompt = null; // "op" | "ed" | null
     export let skipToast = "";
     export let skipOpeningSeconds = 85;
-    export let seekStep = 10;
     export let onSkipSegment = null;
-    export let onSeekByStep = null;
-
-    let doubleClickHint = null; // { dir: 'left'|'right', label: string }
-    let doubleClickHintTimer = null;
+    export let ambilightEnabled = true;
+    export let ambilightIntensity = 65;
+    export let onChangeAmbilight = null;
+    export let visualSettings = null;
+    export let onUpdateVisualSettings = null;
+    export let onResetVisualSettings = null;
+    export let compareSplit = 0;
+    export let onChangeCompareSplit = null;
+    export let upscaleStats = null;
+    export let nextCountdown = null;
+    export let onPlayNextNow = null;
+    export let onCancelNextCountdown = null;
+    export let switchToast = "";
 
     function handleDoubleClick(e) {
-        if (e.target?.closest?.("button, input, .gui-bottom-bar, .gui-dropdown-left, .gui-settings-dropdown, .wt-react-popover, .skip-segment-btn")) {
+        if (e.target?.closest?.("button, input, .gui-bottom-bar, .gui-dropdown-left, .gui-settings-dropdown, .wt-react-popover, .skip-segment-btn, .next-ep-card")) {
             return;
         }
-        const rect = e.currentTarget.getBoundingClientRect();
-        const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-        const step = Number(seekStep) || 10;
-        if (relX < 0.35) {
-            onSeekByStep?.(-step);
-            doubleClickHint = { dir: "left", label: `−${step} сек` };
-            clearTimeout(doubleClickHintTimer);
-            doubleClickHintTimer = setTimeout(() => (doubleClickHint = null), 700);
-        } else if (relX > 0.65) {
-            onSeekByStep?.(step);
-            doubleClickHint = { dir: "right", label: `+${step} сек` };
-            clearTimeout(doubleClickHintTimer);
-            doubleClickHintTimer = setTimeout(() => (doubleClickHint = null), 700);
-        } else {
-            isFullscreen ? elecWindow.exitFullscreen() : elecWindow.enterFullscreen();
-        }
+        isFullscreen ? elecWindow.exitFullscreen() : elecWindow.enterFullscreen();
     }
 
     // Hover frame preview on timeline (Kodik / HLS / MP4)
@@ -229,6 +222,7 @@
     let showSettings = false;
     let mousePosPercent = 0;
     let dropdownElements, dropdownType;
+    let dropdownRootType = null;
     let dropdownHistory = [];
     let dropdownRequest = 0;
     let dropdownError = null;
@@ -244,6 +238,7 @@
 
         if (dropdownShowed) {
             dropdownShowed = false;
+            dropdownRootType = null;
         }
         if (showReactions) {
             showReactions = false;
@@ -291,23 +286,43 @@
                         argsElement.value.id,
                         s.sources[0].id,
                     );
+                    if (request !== dropdownRequest) return;
+
+                    const epList = ep.episodes.map((x) =>
+                        x.source?.name ? x : { ...x, source: { ...s.sources[0], type: s.sources[0].type || argsElement.value } },
+                    );
+
+                    // Seamless switch on the exact same episode & timestamp when switching dubber for current release
+                    const matched = !relatedRelease && cEpisode
+                        ? epList.find((x) => x.position === cEpisode.position)
+                        : null;
+                    if (matched && video && Number.isFinite(video.currentTime)) {
+                        playVideo(matched, args.release, epList, {
+                            preserveTime: video.currentTime,
+                            autoPlay: !video.paused,
+                            switchLabel: `${argsElement.value.name} · ${s.sources[0].name}`,
+                        });
+                        argsElement.close();
+                        return;
+                    }
 
                     type = "episodes";
-
-                    elements = ep.episodes.map((x) => ({
+                    elements = epList.map((x) => ({
                         title: x.name,
                         subtitle: `${argsElement.value.name} | ${s.sources[0].name}`,
-                        value: x.source?.name ? x : { ...x, source: s.sources[0] },
+                        value: x,
                     }));
                 } else {
+                    const currentSourceId = cEpisode?.source?.id ?? args.episodeSource?.id;
+                    const currentDubberId = cEpisode?.source?.type?.id ?? args.episodeSource?.type?.id;
                     elements = s.sources.map((x) => ({
-                        title: x.name,
-                        subtitle: `${x.episodes_count} Эпизодов`,
+                        title: `${x.name}${!relatedRelease && argsElement.value.id === currentDubberId && x.id === currentSourceId ? "  ✓" : ""}`,
+                        subtitle: `${x.episodes_count} эпизодов · переключит с текущей секунды`,
                         image: {
                             type: "default",
                             src: x.icon ?? "./assets/icons/defaultDubber.svg",
                         },
-                        value: x,
+                        value: { ...x, type: x.type || argsElement.value },
                     }));
                 }
 
@@ -324,11 +339,30 @@
                     dubber.id,
                     argsElement.value.id,
                 );
+                if (request !== dropdownRequest) return;
+                const epList = ep.episodes.map((x) =>
+                    x.source?.name ? x : { ...x, source: { ...argsElement.value, type: argsElement.value.type || dubber } },
+                );
+
+                // Seamless switch on the exact same episode & timestamp
+                const matchedEp = !relatedRelease && cEpisode
+                    ? epList.find((x) => x.position === cEpisode.position)
+                    : null;
+                if (matchedEp && video && Number.isFinite(video.currentTime)) {
+                    playVideo(matchedEp, args.release, epList, {
+                        preserveTime: video.currentTime,
+                        autoPlay: !video.paused,
+                        switchLabel: `${dubber.name} · ${argsElement.value.name}`,
+                    });
+                    argsElement.close();
+                    return;
+                }
+
                 nextPage(
-                    ep.episodes.map((x) => ({
+                    epList.map((x) => ({
                         title: x.name,
                         subtitle: `${dubber.name} | ${argsElement.value.name}`,
-                        value: x.source?.name ? x : { ...x, source: argsElement.value },
+                        value: x,
                     })),
                     "episodes",
                 );
@@ -356,6 +390,15 @@
 
     function showEpisodesDropdown(e) {
         e.stopPropagation();
+        if (dropdownShowed && dropdownRootType === "episodes") {
+            dropdownRequest++;
+            dropdownShowed = false;
+            dropdownRootType = null;
+            dropdownError = null;
+            return;
+        }
+        showSettings = false;
+        showReactions = false;
         dropdownRequest++;
         dropdownHistory = [];
         dropdownError = null;
@@ -365,20 +408,31 @@
             value: x,
         }));
         dropdownType = "episodes";
+        dropdownRootType = "episodes";
         dropdownShowed = true;
     }
 
     async function showDubbersDropdown(e) {
         e.stopPropagation();
+        if (dropdownShowed && dropdownRootType === "dubbers") {
+            dropdownRequest++;
+            dropdownShowed = false;
+            dropdownRootType = null;
+            dropdownError = null;
+            return;
+        }
+        showSettings = false;
+        showReactions = false;
         const request = ++dropdownRequest;
         dropdownError = null;
         try {
             const dubbers = await anixApi.episode.types(args.release.id);
             if (request !== dropdownRequest) return;
+            const activeDubberId = cEpisode?.source?.type?.id ?? args.episodeSource?.type?.id;
             dropdownHistory = [];
             dropdownElements = dubbers.types.map((z) => ({
-                title: z.name,
-                subtitle: `${z.episodes_count} Эпизодов`,
+                title: `${z.name}${z.id === activeDubberId ? "  ✓" : ""}`,
+                subtitle: `${z.episodes_count} эпизодов · без потери таймкода`,
                 image: {
                     type: "default",
                     src: z.icon ?? "./assets/icons/defaultDubber.svg",
@@ -386,7 +440,7 @@
                 value: z,
             }));
             dropdownType = "dubbers";
-
+            dropdownRootType = "dubbers";
             dropdownShowed = true;
         } catch {
             if (request === dropdownRequest) dropdownError = "Не удалось загрузить озвучки";
@@ -395,6 +449,15 @@
 
     async function showRelatedReleasesDropdown(e) {
         e.stopPropagation();
+        if (dropdownShowed && dropdownRootType === "related") {
+            dropdownRequest++;
+            dropdownShowed = false;
+            dropdownRootType = null;
+            dropdownError = null;
+            return;
+        }
+        showSettings = false;
+        showReactions = false;
         const request = ++dropdownRequest;
         dropdownError = null;
         try {
@@ -416,6 +479,7 @@
                 value: b,
             }));
             dropdownType = "related";
+            dropdownRootType = "related";
             dropdownShowed = true;
         } catch {
             if (request === dropdownRequest) dropdownError = "Не удалось загрузить связанные релизы";
@@ -424,7 +488,6 @@
 
     onDestroy(() => {
         dropdownRequest++;
-        clearTimeout(doubleClickHintTimer);
         destroyPreview();
         if (boundPipVideo) {
             boundPipVideo.removeEventListener("enterpictureinpicture", handleEnterPip);
@@ -510,14 +573,39 @@
     onclick={onClickGui}
     ondblclick={handleDoubleClick}
 >
-    {#if doubleClickHint}
-        <div class="seek-flash" class:seek-flash-left={doubleClickHint.dir === "left"} class:seek-flash-right={doubleClickHint.dir === "right"}>
-            {doubleClickHint.label}
-        </div>
-    {/if}
-
     {#if skipToast}
         <div class="skip-toast">{skipToast}</div>
+    {/if}
+
+    {#if switchToast}
+        <div class="switch-toast">{switchToast}</div>
+    {/if}
+
+    {#if nextCountdown?.episode}
+        <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+        <div class="next-ep-card flex-row" onclick={(e) => e.stopPropagation()}>
+            {#if nextCountdown.previewImage}
+                <img src={nextCountdown.previewImage} alt="" class="next-ep-thumb" />
+            {/if}
+            <div class="next-ep-info flex-column">
+                <span class="next-ep-kicker">Следующая серия через {nextCountdown.secondsLeft} с</span>
+                <span class="next-ep-title">{nextCountdown.episode.name}</span>
+                <div class="next-ep-bar">
+                    <div
+                        class="next-ep-bar-fill"
+                        style="width: {Math.max(0, Math.min(100, ((nextCountdown.total - nextCountdown.secondsLeft) / Math.max(1, nextCountdown.total)) * 100))}%"
+                    ></div>
+                </div>
+                <div class="next-ep-actions flex-row">
+                    <button type="button" class="next-ep-btn primary" onclick={() => onPlayNextNow?.()}>
+                        ▶ Сейчас
+                    </button>
+                    <button type="button" class="next-ep-btn" onclick={() => onCancelNextCountdown?.()}>
+                        Отмена
+                    </button>
+                </div>
+            </div>
+        </div>
     {/if}
 
     {#if activeSkipPrompt && skipTimes?.[activeSkipPrompt]}
@@ -586,6 +674,15 @@
             {changePlaybackRate}
             {playbackRate}
             {video}
+            {ambilightEnabled}
+            {ambilightIntensity}
+            {onChangeAmbilight}
+            {visualSettings}
+            {onUpdateVisualSettings}
+            {onResetVisualSettings}
+            {compareSplit}
+            {onChangeCompareSplit}
+            {upscaleStats}
         />
     </div>
     <div class="gui-bottom-bar flex-column">
@@ -837,7 +934,10 @@
                 </button>
                 <button
                     class="player-bottom-button"
-                    onclick={showDubbersDropdown}
+                    class:bottom-disabled={Boolean(args.release?.isLibriaDirect)}
+                    onclick={(e) => {
+                        if (!args.release?.isLibriaDirect) showDubbersDropdown(e);
+                    }}
                 >
                     <img
                         src="./assets/icons/dubbersIcon.svg"
@@ -848,9 +948,9 @@
                 </button>
                 <button
                     class="player-bottom-button"
-                    class:bottom-disabled={args.release.related_count == 0}
+                    class:bottom-disabled={args.release.related_count == 0 || Boolean(args.release?.isLibriaDirect)}
                     onclick={(e) => {
-                        if (args.release.related_count > 0)
+                        if (args.release.related_count > 0 && !args.release?.isLibriaDirect)
                             showRelatedReleasesDropdown(e);
                     }}
                 >
@@ -915,16 +1015,16 @@
 
     .gui-dropdown-left {
         position: absolute;
-        bottom: 138px;
+        bottom: 152px;
         left: 16px;
-        z-index: 4;
+        z-index: 20;
     }
 
     .gui-settings-dropdown {
         position: absolute;
-        bottom: 138px;
+        bottom: 152px;
         right: 16px;
-        z-index: 4;
+        z-index: 20;
     }
 
     .bottom-disabled {
@@ -956,13 +1056,13 @@
     }
 
     .player-bottom-button:hover {
-        background: rgba(255, 62, 112, 0.22);
-        border-color: rgba(255, 62, 112, 0.45);
+        background: rgba(var(--accent-rgb), 0.22);
+        border-color: rgba(var(--accent-rgb), 0.45);
         transform: translateY(-1px);
     }
 
     .player-bottom-button:active {
-        background: rgba(255, 62, 112, 0.34);
+        background: rgba(var(--accent-rgb), 0.34);
         transform: translateY(0);
     }
 
@@ -1021,8 +1121,8 @@
         border-radius: 50%;
         top: 50%;
         background: #ffffff;
-        border: 2px solid #ff3e70;
-        box-shadow: 0 0 12px rgba(255, 62, 112, 0.78);
+        border: 2px solid var(--accent-color);
+        box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.78);
         z-index: 3;
     }
 
@@ -1045,13 +1145,13 @@
     .timeline::after {
         content: "";
         width: var(--progress-position, 0);
-        background: linear-gradient(90deg, #ff3e70, #ff7aa2);
+        background: linear-gradient(90deg, var(--accent-color), var(--accent-soft-hex));
         top: 0;
         bottom: 0;
         border-radius: 99px;
         position: absolute;
         left: 0;
-        box-shadow: 0 0 10px rgba(255, 62, 112, 0.5);
+        box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.5);
         z-index: 1;
     }
 
@@ -1159,10 +1259,10 @@
     }
 
     .gui-play-button:hover {
-        background: linear-gradient(135deg, rgba(255, 62, 112, 0.88), rgba(204, 46, 86, 0.88));
+        background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.88), rgba(var(--accent-deep-rgb), 0.88));
         border-color: rgba(255, 160, 188, 0.65);
         transform: scale(1.07);
-        box-shadow: 0 0 28px rgba(255, 62, 112, 0.52);
+        box-shadow: 0 0 28px rgba(var(--accent-rgb), 0.52);
     }
 
     .gui-play-button:active {
@@ -1236,14 +1336,14 @@
     }
 
     .gui-bottom-button:hover {
-        background: rgba(255, 62, 112, 0.25);
-        border-color: rgba(255, 62, 112, 0.45);
+        background: rgba(var(--accent-rgb), 0.25);
+        border-color: rgba(var(--accent-rgb), 0.45);
         transform: translateY(-1px);
     }
 
     .pip-active {
-        background: rgba(255, 62, 112, 0.34);
-        border-color: rgba(255, 62, 112, 0.55);
+        background: rgba(var(--accent-rgb), 0.34);
+        border-color: rgba(var(--accent-rgb), 0.55);
     }
 
     .wt-chat-toggle {
@@ -1289,7 +1389,7 @@
     }
 
     .wt-react-tab-active {
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
     }
 
@@ -1406,7 +1506,7 @@
         height: 16px;
         padding: 0 4px;
         border-radius: 99px;
-        background: var(--slider-button-active-color, #cc2e56);
+        background: var(--slider-button-active-color, var(--accent-deep));
         color: #fff;
         font-size: 10px;
         font-weight: 700;
@@ -1430,7 +1530,7 @@
         width: 96px;
         height: 5px;
         border-radius: 9999px;
-        background: linear-gradient(90deg, #ff4f7d var(--volume-position, 0), rgba(255, 255, 255, 0.22) var(--volume-position, 0));
+        background: linear-gradient(90deg, var(--accent-color) var(--volume-position, 0), rgba(255, 255, 255, 0.22) var(--volume-position, 0));
         cursor: pointer;
     }
 
@@ -1441,8 +1541,8 @@
         height: 13px;
         border-radius: 9999px;
         background: #ffffff;
-        border: 2px solid #ff3e70;
-        box-shadow: 0 0 8px rgba(255, 62, 112, 0.65);
+        border: 2px solid var(--accent-color);
+        box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.65);
     }
 
     .timeline-seg {
@@ -1495,14 +1595,14 @@
 
     .skip-segment-btn {
         position: absolute;
-        right: 26px;
-        bottom: 132px;
+        right: 20px;
+        bottom: 158px;
         z-index: 15;
         padding: 10px 18px;
         border-radius: 999px;
         background: rgba(18, 17, 25, 0.9);
         backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 62, 112, 0.55);
+        border: 1px solid rgba(var(--accent-rgb), 0.55);
         color: #fff;
         font-size: 13.5px;
         font-weight: 700;
@@ -1512,15 +1612,15 @@
     }
 
     .skip-segment-btn:hover {
-        background: linear-gradient(135deg, #ff3e70, #cf2655);
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
         border-color: transparent;
         transform: translateY(-2px);
     }
 
     .skip-toast {
         position: absolute;
-        right: 26px;
-        bottom: 132px;
+        right: 20px;
+        bottom: 158px;
         z-index: 15;
         padding: 8px 16px;
         border-radius: 999px;
@@ -1532,21 +1632,106 @@
         pointer-events: none;
     }
 
-    .seek-flash {
+    .switch-toast {
         position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
-        z-index: 14;
-        padding: 12px 20px;
+        top: 24px;
+        right: 26px;
+        z-index: 26;
+        padding: 9px 16px;
         border-radius: 999px;
-        background: rgba(16, 16, 22, 0.82);
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(16, 15, 23, 0.9);
+        backdrop-filter: blur(14px);
+        border: 1px solid rgba(var(--accent-rgb), 0.48);
         color: #fff;
-        font-size: 16px;
-        font-weight: 800;
+        font-size: 13px;
+        font-weight: 700;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
         pointer-events: none;
     }
 
-    .seek-flash-left { left: 14%; }
-    .seek-flash-right { right: 14%; }
+    .next-ep-card {
+        position: absolute;
+        right: 20px;
+        bottom: 158px;
+        z-index: 16;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 16px;
+        background: rgba(16, 15, 23, 0.92);
+        backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+        max-width: 340px;
+    }
+
+    .next-ep-thumb {
+        width: 58px;
+        height: 82px;
+        border-radius: 10px;
+        object-fit: cover;
+        flex-shrink: 0;
+    }
+
+    .next-ep-info {
+        gap: 5px;
+        min-width: 190px;
+    }
+
+    .next-ep-kicker {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--accent-soft-hex);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+
+    .next-ep-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: #fff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 240px;
+    }
+
+    .next-ep-bar {
+        width: 100%;
+        height: 4px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.14);
+        overflow: hidden;
+    }
+
+    .next-ep-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--accent-color), var(--accent-soft-hex));
+        transition: width 0.25s linear;
+    }
+
+    .next-ep-actions {
+        gap: 8px;
+        margin-top: 2px;
+    }
+
+    .next-ep-btn {
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        color: #ece9f4;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .next-ep-btn.primary {
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-hover));
+        color: #fff;
+    }
+
+    .next-ep-btn:hover {
+        filter: brightness(1.1);
+    }
 </style>

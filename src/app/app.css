@@ -9,7 +9,14 @@
   -moz-osx-font-smoothing: grayscale;
 
   --accent-color: #ff3e70;
-  --accent-soft: rgba(255, 62, 112, 0.16);
+  --accent-deep: #cc2e56;
+  --accent-hover: #cf2655;
+  --accent-soft-hex: #ff7aa2;
+  --accent-rgb: 255, 62, 112;
+  --accent-deep-rgb: 204, 46, 86;
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --accent-border: rgba(var(--accent-rgb), 0.35);
+  --accent-glow: rgba(var(--accent-rgb), 0.48);
   --border-subtle: rgba(255, 255, 255, 0.07);
   --watching-color: #2ecc71;
   --watching-shadow-color: rgba(46, 204, 113, 0.42);
@@ -25,12 +32,12 @@
   --bad-reputation-color: #ef4444;
   --ban-color: #b91c1c;
   --rate-back-color: rgba(255, 255, 255, 0.1);
-  --player-timeline-progress-color: #ff3e70;
+  --player-timeline-progress-color: var(--accent-color);
   --player-timeline-loaded-color: rgba(255, 255, 255, 0.28);
   --player-middle-button: rgba(18, 20, 28, 0.55);
   --player-middle-button-select: rgba(18, 20, 28, 0.88);
   --slider-button-inactive-color: #343846;
-  --slider-button-active-color: #e63462;
+  --slider-button-active-color: var(--accent-deep);
   --slider-button-dot-color: #ffffff;
   --warning-color: #eab308;
   --info-color: #38bdf8;
@@ -47,7 +54,7 @@
 }
 
 ::selection {
-  background: rgba(255, 62, 112, 0.35);
+  background: rgba(var(--accent-rgb), 0.35);
   color: #ffffff;
 }
 
