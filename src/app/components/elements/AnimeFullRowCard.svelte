@@ -43,9 +43,9 @@
 
 <style>
     anime-full-row-card {
-        margin: 8px 18px;
-        padding: 14px 18px;
-        border-radius: 20px;
+        margin: calc(8px * var(--release-scale, 1)) 18px;
+        padding: calc(14px * var(--release-scale, 1)) calc(18px * var(--release-scale, 1));
+        border-radius: calc(20px * var(--release-scale, 1));
         border: 1px solid rgba(255, 255, 255, 0.04);
         background-color: rgba(255, 255, 255, 0.018);
         align-items: flex-start;
@@ -77,7 +77,7 @@
     }
 
     .anime-item-title {
-        font-size: var(--anime-full-row-title-size);
+        font-size: calc(var(--anime-full-row-title-size) * (0.45 + 0.55 * var(--release-scale, 1)));
         font-weight: var(--anime-full-row-title-weight);
         color: var(--main-text-color);
         letter-spacing: -0.015em;
@@ -87,7 +87,7 @@
     }
 
     .anime-item-epCount {
-        font-size: var(--anime-full-row-epCount-size);
+        font-size: calc(var(--anime-full-row-epCount-size) * (0.55 + 0.45 * var(--release-scale, 1)));
         color: var(--secondary-text-color);
         font-weight: var(--anime-full-row-epCount-weight);
         margin-bottom: 10px;
@@ -100,12 +100,19 @@
     }
 
     .full-row-anime-poster {
-        margin-right: 24px;
+        margin-right: calc(24px * var(--release-scale, 1));
         flex-shrink: 0;
     }
 
+    .full-row-anime-poster :global(.anime-poster),
+    .full-row-anime-poster :global(.anime-poster img),
+    .full-row-anime-poster :global(.anime-poster-skeleton) {
+        width: calc(140px * var(--release-scale, 1)) !important;
+        height: calc(205px * var(--release-scale, 1)) !important;
+    }
+
     .anime-item-description {
-        font-size: var(--anime-full-row-description-size);
+        font-size: calc(var(--anime-full-row-description-size) * (0.55 + 0.45 * var(--release-scale, 1)));
         color: var(--third-text-color);
         line-height: var(--anime-full-row-description-line-height);
         font-weight: var(--anime-full-row-description-weight);

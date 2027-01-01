@@ -17,6 +17,7 @@
         loadAccentTheme,
         saveAndApplyAccentTheme,
     } from "../accentThemes.js";
+    import { applyUiScales, normalizeUiScales } from "../uiScale.js";
 
     let accentState = loadAccentTheme();
     function selectAccent(id) {
@@ -84,10 +85,20 @@
     });
 
     function updateGuiKey(key, value) {
-        guiSettings[key] = value;
-
+        guiSettings = { ...utils.guiDefaultSettings, ...(guiSettings || {}), [key]: value };
         guiSettingsRaw.set(guiSettings);
+        if (key === "uiScale" || key === "sidebarScale" || key === "releaseScale") {
+            applyUiScales(guiSettings);
+        }
     }
+
+    function applyScalePreset(preset) {
+        guiSettings = { ...utils.guiDefaultSettings, ...(guiSettings || {}), ...preset };
+        guiSettingsRaw.set(guiSettings);
+        applyUiScales(guiSettings);
+    }
+
+    $: curScales = normalizeUiScales(guiSettings);
 
     async function saveDiscordRpcId() {
         const val = discordRpcIdInput.trim();
@@ -225,6 +236,78 @@
                 <span>Свой цвет</span>
             </label>
         </div>
+    </div>
+
+    <div class="bg-settings-card flex-column">
+        <span class="bg-title">Размер интерфейса, боковой панели и релизов</span>
+        <span class="bg-desc">
+            Масштаб применяется мгновенно без перезапуска. Можно настроить всё отдельно или выбрать готовый пресет.
+        </span>
+        <div class="scale-presets flex-row">
+            <button
+                type="button"
+                class="bg-btn"
+                onclick={() => applyScalePreset({ uiScale: 90, sidebarScale: 85, releaseScale: 85 })}
+            >
+                Компактный
+            </button>
+            <button
+                type="button"
+                class="bg-btn bg-btn-primary"
+                onclick={() => applyScalePreset({ uiScale: 100, sidebarScale: 100, releaseScale: 100 })}
+            >
+                Стандарт (100%)
+            </button>
+            <button
+                type="button"
+                class="bg-btn"
+                onclick={() => applyScalePreset({ uiScale: 110, sidebarScale: 115, releaseScale: 115 })}
+            >
+                Крупный
+            </button>
+        </div>
+
+        <label class="bg-slider-row flex-column">
+            <span class="bg-slider-label">
+                Общий масштаб интерфейса: <b>{curScales.uiScale}%</b>
+            </span>
+            <input
+                type="range"
+                min="80"
+                max="130"
+                step="5"
+                value={curScales.uiScale}
+                oninput={(e) => updateGuiKey("uiScale", Number(e.currentTarget.value))}
+            />
+        </label>
+
+        <label class="bg-slider-row flex-column">
+            <span class="bg-slider-label">
+                Размер боковой панели: <b>{curScales.sidebarScale}%</b>
+            </span>
+            <input
+                type="range"
+                min="75"
+                max="145"
+                step="5"
+                value={curScales.sidebarScale}
+                oninput={(e) => updateGuiKey("sidebarScale", Number(e.currentTarget.value))}
+            />
+        </label>
+
+        <label class="bg-slider-row flex-column">
+            <span class="bg-slider-label">
+                Размер карточек релизов: <b>{curScales.releaseScale}%</b>
+            </span>
+            <input
+                type="range"
+                min="70"
+                max="140"
+                step="5"
+                value={curScales.releaseScale}
+                oninput={(e) => updateGuiKey("releaseScale", Number(e.currentTarget.value))}
+            />
+        </label>
     </div>
 
     <div class="bg-settings-card flex-column">
@@ -541,5 +624,11 @@
         width: 100%;
         height: 100%;
         cursor: pointer;
+    }
+
+    .scale-presets {
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
     }
 </style>

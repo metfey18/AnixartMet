@@ -26,6 +26,7 @@
     import { playerSettingsStore } from "./components/stores/pageHistory.js";
     import { normalizeHotkeys, matchesKeyboardEvent } from "./hotkeys.js";
     import { loadAccentTheme, applyAccentTheme } from "./accentThemes.js";
+    import { applyUiScales } from "./uiScale.js";
 
     window.utils = Utils;
     applyAccentTheme(loadAccentTheme());
@@ -46,6 +47,7 @@
     guiSettingsRaw.subscribe((value) => {
         guiSettings = { ...utils.guiDefaultSettings, ...(value || {}) };
         document.body.classList.toggle("perf-mode", Boolean(guiSettings.performanceMode));
+        applyUiScales(guiSettings);
     });
 
     endpointUrlRaw.subscribe((value) => {

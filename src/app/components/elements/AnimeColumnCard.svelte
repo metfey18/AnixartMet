@@ -16,11 +16,11 @@
 
 <style>
     anime-column-card {
-        margin-left: 20px;
-        margin-bottom: 20px;
-        margin-top: 20px;
-        margin-right: 20px;
-        max-width: 169px;
+        margin-left: calc(20px * var(--release-scale, 1));
+        margin-bottom: calc(20px * var(--release-scale, 1));
+        margin-top: calc(20px * var(--release-scale, 1));
+        margin-right: calc(20px * var(--release-scale, 1));
+        max-width: calc(169px * var(--release-scale, 1));
     }
 
     anime-column-card:hover {
@@ -28,7 +28,7 @@
     }
 
     .anime-item-title {
-        font-size: 14px;
+        font-size: calc(14px * (0.45 + 0.55 * var(--release-scale, 1)));
         color: var(--main-text-color);
         font-weight: 600;
         margin-bottom: 5px;
@@ -36,7 +36,7 @@
     }
 
     .anime-item-epCount {
-        font-size: var(--anime-full-row-epCount-size);
+        font-size: calc(var(--anime-full-row-epCount-size) * (0.55 + 0.45 * var(--release-scale, 1)));
         color: var(--third-text-color);
         font-weight: var(--anime-full-row-epCount-weight);
         margin-bottom: 10px;
@@ -50,6 +50,13 @@
 
     .full-column-anime-poster {
         margin-bottom: 10px;
-        max-width: 169px;
+        max-width: calc(169px * var(--release-scale, 1));
+    }
+
+    .full-column-anime-poster :global(.anime-poster),
+    .full-column-anime-poster :global(.anime-poster img),
+    .full-column-anime-poster :global(.anime-poster-skeleton) {
+        width: calc(169px * var(--release-scale, 1)) !important;
+        height: calc(242px * var(--release-scale, 1)) !important;
     }
 </style>

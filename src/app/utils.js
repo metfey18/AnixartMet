@@ -52,6 +52,9 @@ module.exports = {
         theme: "dark",
         releaseCardType: "full-row",
         performanceMode: false,
+        uiScale: 100,
+        sidebarScale: 100,
+        releaseScale: 100,
     },
 
     playingDefaultSettings: {

@@ -9,13 +9,21 @@
     import RandomAnimeModal from "../components/discover/RandomAnimeModal.svelte";
     import MetaInfo from "../components/gui/MetaInfo.svelte";
     import { getEpisodePlayback } from "../episodePlayback.js";
+    import { matchReleaseCandidate } from "../listImportHelper.js";
     import utils from "../utils";
 
     export let args;
 
     const HISTORY_KEY = "searchHistory";
 
-    let searchMode = ["releases", "collections", "profiles", "libria"].includes(args?.searchMode) ? args.searchMode : "releases";
+    let searchMode = ["releases", "collections", "profiles", "libria", "screenshot"].includes(args?.searchMode) ? args.searchMode : "releases";
+    let screenshotPreview = "";
+    let screenshotUrlInput = "";
+    let screenshotLoading = false;
+    let screenshotError = "";
+    let screenshotResults = [];
+    let screenshotDrag = false;
+    let screenshotMatching = false;
     let searchBy = [0, 1, 2, 3].includes(args?.searchBy) ? args.searchBy : 0; // 0: title, 1: studio, 2: director, 3: author
     let libriaSort = "FRESH_AT_DESC";
     let libriaItems = [];
@@ -335,10 +343,172 @@
         if (searchMode === nextMode) return;
         searchMode = nextMode;
         errorMsg = "";
+        screenshotError = "";
         if (nextMode === "libria") {
             loadLibriaCatalog(true);
-        } else if ((args?.query || "").trim()) {
+        } else if (nextMode !== "screenshot" && (args?.query || "").trim()) {
             executeSearch(true);
+        }
+    }
+
+    function formatTraceTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return "";
+        const total = Math.floor(sec);
+        const m = Math.floor(total / 60);
+        const s = total % 60;
+        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    async function matchScreenshotResultsInAnixart(items, reqId) {
+        screenshotMatching = true;
+        const limit = Math.min(items.length, 5);
+        for (let i = 0; i < limit; i++) {
+            if (reqId !== requestCounter) break;
+            const r = items[i];
+            const queries = Array.from(new Set([r.titleEnglish, r.titleRomaji].filter(Boolean)));
+            const collected = [];
+            const seen = new Set();
+            for (const q of queries) {
+                try {
+                    const res = await anixApi.search.releases({ query: q, searchBy: 0 }, 0);
+                    for (const rel of (res?.releases ?? res?.content ?? [])) {
+                        if (rel?.id && !seen.has(rel.id)) {
+                            seen.add(rel.id);
+                            collected.push(rel);
+                        }
+                    }
+                    const prelim = matchReleaseCandidate(
+                        { titleRu: "", titleEng: r.titleEnglish, titleOrig: r.titleRomaji, altTitles: r.synonyms, year: r.year },
+                        collected
+                    );
+                    if (prelim.confidence === "high") {
+                        screenshotResults = screenshotResults.map((x, idx) => (idx === i ? { ...x, anixartRelease: prelim.release } : x));
+                        break;
+                    }
+                } catch {}
+            }
+            if (reqId !== requestCounter) break;
+            const best = matchReleaseCandidate(
+                { titleRu: "", titleEng: r.titleEnglish, titleOrig: r.titleRomaji, altTitles: r.synonyms, year: r.year },
+                collected
+            );
+            if (best.release && !screenshotResults[i]?.anixartRelease) {
+                screenshotResults = screenshotResults.map((x, idx) => (idx === i ? { ...x, anixartRelease: best.release } : x));
+            }
+        }
+        if (reqId === requestCounter) screenshotMatching = false;
+    }
+
+    async function runScreenshotDataSearch(dataUrl) {
+        if (!dataUrl || !window.screenshotSearch) return;
+        const reqId = ++requestCounter;
+        screenshotPreview = dataUrl;
+        screenshotError = "";
+        screenshotResults = [];
+        screenshotLoading = true;
+        try {
+            const res = await window.screenshotSearch.searchDataUrl(dataUrl);
+            if (reqId !== requestCounter) return;
+            if (!res?.ok) {
+                screenshotError = res?.error || "Не удалось распознать скриншот";
+                return;
+            }
+            screenshotResults = (res.results || []).map((x) => ({ ...x, anixartRelease: null }));
+            if (screenshotResults.length > 0) {
+                matchScreenshotResultsInAnixart(screenshotResults, reqId);
+            }
+        } catch (err) {
+            if (reqId === requestCounter) screenshotError = err?.message || "Ошибка при поиске";
+        } finally {
+            if (reqId === requestCounter) screenshotLoading = false;
+        }
+    }
+
+    async function handlePickScreenshot() {
+        if (screenshotLoading || !window.screenshotSearch) return;
+        try {
+            const res = await window.screenshotSearch.pickFile();
+            if (res?.canceled) return;
+            if (!res?.ok || !res.dataUrl) {
+                screenshotError = res?.error || "Не удалось открыть изображение";
+                return;
+            }
+            await runScreenshotDataSearch(res.dataUrl);
+        } catch (err) {
+            screenshotError = err?.message || "Ошибка выбора файла";
+        }
+    }
+
+    async function handleScreenshotUrlSearch() {
+        if (screenshotLoading || !screenshotUrlInput.trim() || !window.screenshotSearch) return;
+        const reqId = ++requestCounter;
+        const url = screenshotUrlInput.trim();
+        screenshotPreview = url;
+        screenshotError = "";
+        screenshotResults = [];
+        screenshotLoading = true;
+        try {
+            const res = await window.screenshotSearch.searchUrl(url);
+            if (reqId !== requestCounter) return;
+            if (!res?.ok) {
+                screenshotError = res?.error || "Не удалось найти по ссылке";
+                return;
+            }
+            screenshotResults = (res.results || []).map((x) => ({ ...x, anixartRelease: null }));
+            if (screenshotResults.length > 0) {
+                matchScreenshotResultsInAnixart(screenshotResults, reqId);
+            }
+        } catch (err) {
+            if (reqId === requestCounter) screenshotError = err?.message || "Ошибка при поиске по ссылке";
+        } finally {
+            if (reqId === requestCounter) screenshotLoading = false;
+        }
+    }
+
+    function readImageFileToDataUrl(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("Не удалось прочитать изображение"));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function handleScreenshotDrop(e) {
+        e.preventDefault();
+        screenshotDrag = false;
+        if (screenshotLoading) return;
+        const file = e.dataTransfer?.files?.[0];
+        if (!file) return;
+        if (!file.type?.startsWith("image/")) {
+            screenshotError = "Перетащи именно изображение (PNG, JPG, WebP, GIF).";
+            return;
+        }
+        try {
+            const dataUrl = await readImageFileToDataUrl(file);
+            await runScreenshotDataSearch(dataUrl);
+        } catch (err) {
+            screenshotError = err?.message || "Ошибка чтения файла";
+        }
+    }
+
+    async function handleWindowPaste(e) {
+        if (searchMode !== "screenshot" || screenshotLoading) return;
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const it of items) {
+            if (it.type?.startsWith("image/")) {
+                const file = it.getAsFile();
+                if (!file) continue;
+                e.preventDefault();
+                try {
+                    const dataUrl = await readImageFileToDataUrl(file);
+                    await runScreenshotDataSearch(dataUrl);
+                } catch (err) {
+                    screenshotError = err?.message || "Не удалось прочитать скриншот из буфера";
+                }
+                return;
+            }
         }
     }
 
@@ -381,17 +551,19 @@
     });
 
     onMount(() => {
-        if (args?.focusInput || (!args?.query && searchMode !== "libria")) {
+        window.addEventListener("paste", handleWindowPaste);
+        if (args?.focusInput || (!args?.query && searchMode !== "libria" && searchMode !== "screenshot")) {
             setTimeout(() => searchBoxElement?.focus(), 60);
         }
         if (searchMode === "libria") {
             loadLibriaCatalog(true);
-        } else if ((args?.query || "").trim()) {
+        } else if (searchMode !== "screenshot" && (args?.query || "").trim()) {
             executeSearch(true);
         }
     });
 
     onDestroy(() => {
+        window.removeEventListener("paste", handleWindowPaste);
         clearTimeout(timeout);
         requestCounter++;
     });
@@ -451,6 +623,7 @@
     <div class="search-filters flex-row">
         <button class="s-pill" class:s-pill-active={searchMode === "releases"} onclick={() => setMode("releases")}>Аниме</button>
         <button class="s-pill s-pill-libria" class:s-pill-active={searchMode === "libria"} onclick={() => setMode("libria")}>⚡ AniLibria 1080p</button>
+        <button class="s-pill s-pill-shot" class:s-pill-active={searchMode === "screenshot"} onclick={() => setMode("screenshot")}>📷 По скриншоту</button>
         <button class="s-pill" class:s-pill-active={searchMode === "collections"} onclick={() => setMode("collections")}>Коллекции</button>
         <button class="s-pill" class:s-pill-active={searchMode === "profiles"} onclick={() => setMode("profiles")}>Профили</button>
 
@@ -477,7 +650,7 @@
         {/if}
     </div>
 
-    {#if !args.query && searchMode !== "libria" && searchHistory.length > 0}
+    {#if !args.query && searchMode !== "libria" && searchMode !== "screenshot" && searchHistory.length > 0}
         <div class="search-history flex-row">
             <span class="s-hist-label">Недавние:</span>
             {#each searchHistory as item}
@@ -502,6 +675,121 @@
 <div class="result-content flex-column">
     {#if loading}
         <Preloader />
+    {:else if searchMode === "screenshot"}
+        <div class="shot-wrap flex-column">
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+                class="shot-drop flex-column"
+                class:shot-drag={screenshotDrag}
+                role="button"
+                tabindex="0"
+                ondragover={(e) => { e.preventDefault(); screenshotDrag = true; }}
+                ondragleave={() => { screenshotDrag = false; }}
+                ondrop={handleScreenshotDrop}
+                onclick={handlePickScreenshot}
+                onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") handlePickScreenshot(); }}
+            >
+                {#if screenshotPreview}
+                    <img class="shot-preview-img" src={screenshotPreview} alt="Скриншот" />
+                {:else}
+                    <div class="shot-icon">📷</div>
+                {/if}
+                <span class="shot-drop-title">
+                    {screenshotLoading ? "Ищу сцену в базе trace.moe..." : "Выбери скриншот, перетащи сюда или нажми Ctrl+V"}
+                </span>
+                <span class="shot-drop-hint">Работает с Win+Shift+S! Поддерживаются PNG, JPG, WebP, GIF до 25 МБ</span>
+            </div>
+
+            <div class="shot-url-row flex-row">
+                <input
+                    type="text"
+                    class="shot-url-input"
+                    bind:value={screenshotUrlInput}
+                    placeholder="Или вставь прямую ссылку на картинку (https://...)"
+                    disabled={screenshotLoading}
+                    onkeydown={(e) => { if (e.key === "Enter") handleScreenshotUrlSearch(); }}
+                />
+                <button
+                    type="button"
+                    class="libria-btn primary"
+                    disabled={screenshotLoading || !screenshotUrlInput.trim()}
+                    onclick={handleScreenshotUrlSearch}
+                >
+                    Найти по URL
+                </button>
+            </div>
+
+            {#if screenshotError}
+                <p class="shot-error">{screenshotError}</p>
+            {/if}
+
+            {#if screenshotLoading}
+                <Preloader />
+            {:else if screenshotResults.length > 0}
+                <span class="title">
+                    Совпадения ({screenshotResults.length}){screenshotMatching ? " · подбираю карточки Anixart..." : ""}
+                </span>
+                <div class="libria-list flex-column">
+                    {#each screenshotResults as item (`${item.anilistId}-${item.episode}-${item.from}`)}
+                        {@const simPct = (item.similarity * 100).toFixed(1)}
+                        {@const simLevel = item.similarity >= 0.88 ? "high" : item.similarity >= 0.75 ? "mid" : "low"}
+                        <div class="libria-card shot-card flex-row">
+                            <img
+                                class="shot-thumb"
+                                src={item.previewImage || item.cover || "./assets/images/no_image.jpg"}
+                                alt={item.titleRomaji || item.titleEnglish || "Кадр"}
+                                loading="lazy"
+                            />
+                            <div class="libria-info flex-column">
+                                <div class="libria-title-row flex-row">
+                                    <span class="libria-title">
+                                        {item.anixartRelease?.title_ru || item.titleEnglish || item.titleRomaji || item.titleNative || "Без названия"}
+                                    </span>
+                                    <span class="shot-sim sim-{simLevel}">{simPct}%</span>
+                                    {#if item.isAdult}
+                                        <span class="shot-adult">18+</span>
+                                    {/if}
+                                </div>
+                                <span class="libria-meta">
+                                    {[
+                                        item.titleEnglish && item.anixartRelease?.title_ru ? item.titleEnglish : "",
+                                        item.titleRomaji && item.titleRomaji !== item.titleEnglish ? item.titleRomaji : "",
+                                        item.episode != null ? `${item.episode} серия` : "",
+                                        item.from != null ? formatTraceTime(item.from) : "",
+                                        item.year ? `${item.year} г.` : "",
+                                    ].filter(Boolean).join(" · ")}
+                                </span>
+                                <div class="libria-actions flex-row">
+                                    {#if item.anixartRelease}
+                                        <button
+                                            type="button"
+                                            class="libria-btn primary"
+                                            onclick={() => updateViewportComponent(8, { id: item.anixartRelease.id })}
+                                        >
+                                            ▶ Открыть в Anixart
+                                        </button>
+                                    {/if}
+                                    <button
+                                        type="button"
+                                        class="libria-btn"
+                                        onclick={() => {
+                                            args.query = item.titleEnglish || item.titleRomaji || item.titleNative || "";
+                                            searchMode = "releases";
+                                            searchBy = 0;
+                                            executeSearch(true);
+                                        }}
+                                    >
+                                        🔎 Искать по названию
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    {/each}
+                </div>
+            {:else if screenshotPreview && !screenshotError}
+                <p class="empty-hint">По этому кадру ничего не найдено. Попробуй менее обрезанный кадр без субтитров.</p>
+            {/if}
+        </div>
     {:else if searchMode === "libria"}
         {#if errorMsg}
             <p class="title" role="status">{errorMsg}</p>
@@ -1038,5 +1326,134 @@
     .chip-kodik {
         background: rgba(255, 255, 255, 0.06);
         color: var(--third-text-color);
+    }
+
+    .s-pill-shot.s-pill-active {
+        background: linear-gradient(135deg, rgba(139, 92, 246, 0.35), rgba(var(--accent-rgb), 0.35));
+        border-color: rgba(167, 139, 250, 0.65);
+    }
+
+    .shot-wrap {
+        padding: 16px 28px 40px;
+        gap: 14px;
+        max-width: 960px;
+    }
+
+    .shot-drop {
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 26px 20px;
+        border-radius: 16px;
+        border: 1.5px dashed rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.03);
+        cursor: pointer;
+        text-align: center;
+        transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+
+    .shot-drop:hover,
+    .shot-drag {
+        border-color: rgba(var(--accent-rgb), 0.8);
+        background: rgba(var(--accent-rgb), 0.08);
+    }
+
+    .shot-icon {
+        font-size: 32px;
+        line-height: 1;
+    }
+
+    .shot-preview-img {
+        max-height: 170px;
+        max-width: 100%;
+        border-radius: 10px;
+        object-fit: contain;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .shot-drop-title {
+        font-size: 14.5px;
+        font-weight: 600;
+        color: var(--main-text-color);
+    }
+
+    .shot-drop-hint {
+        font-size: 12px;
+        color: var(--third-text-color);
+    }
+
+    .shot-url-row {
+        gap: 10px;
+        align-items: center;
+    }
+
+    .shot-url-input {
+        flex: 1;
+        min-width: 0;
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 99px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: var(--alt-background-color);
+        color: var(--main-text-color);
+        font-size: 13px;
+        outline: none;
+    }
+
+    .shot-url-input:focus {
+        border-color: rgba(var(--accent-rgb), 0.72);
+    }
+
+    .shot-error {
+        margin: 0;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid rgba(239, 68, 68, 0.38);
+        color: #fecaca;
+        font-size: 13px;
+    }
+
+    .shot-thumb {
+        width: 184px;
+        height: 108px;
+        border-radius: 10px;
+        object-fit: cover;
+        flex-shrink: 0;
+        background: rgba(255, 255, 255, 0.05);
+    }
+
+    .shot-sim {
+        padding: 2px 9px;
+        border-radius: 99px;
+        font-size: 11.5px;
+        font-weight: 700;
+        flex-shrink: 0;
+    }
+
+    .sim-high {
+        background: rgba(34, 197, 94, 0.2);
+        color: #86efac;
+        border: 1px solid rgba(34, 197, 94, 0.42);
+    }
+
+    .sim-mid {
+        background: rgba(245, 158, 11, 0.2);
+        color: #fcd34d;
+        border: 1px solid rgba(245, 158, 11, 0.42);
+    }
+
+    .sim-low {
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--secondary-text-color);
+    }
+
+    .shot-adult {
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: rgba(239, 68, 68, 0.24);
+        color: #fca5a5;
+        font-size: 10.5px;
+        font-weight: 800;
     }
 </style>

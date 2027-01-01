@@ -1,22 +1,30 @@
 <script>
+    import { onDestroy } from "svelte";
     import AnimeRowItem from "../components/elements/AnimeFullRowCard.svelte";
     import MetaInfo from "../components/gui/MetaInfo.svelte";
     import Preloader from "../components/gui/Preloader.svelte";
     import AuthPlaceholder from "./AuthPlaceholder.svelte";
-    import DropdownButton from "../components/buttons/DropdownButton.svelte"
+    import DropdownButton from "../components/buttons/DropdownButton.svelte";
     import utils from "../utils";
 
     export let args;
 
     const HISTORY_TYPE = 6;
+    const MAX_SEARCH_PAGES = 40;
 
     let page = 0;
-    let total_count,
-        firstData_count = null;
-    let allData = [];
-    let firstData = getPageData(0);
-
-    let updateInfo = false;
+    let total_count = 0;
+    let items = [];
+    let seenIds = new Set();
+    let loadingFirst = true;
+    let loadingMore = false;
+    let loadingAllForSearch = false;
+    let hasMore = false;
+    let loadError = "";
+    let searchQuery = "";
+    let reqToken = 0;
+    let destroyed = false;
+    let modalScrollEl = null;
 
     function isHistoryType(type = args.typeBookmark) {
         return type == HISTORY_TYPE;
@@ -29,7 +37,6 @@
     function isCurrentProfileHistory() {
         const currentProfileId = anixSession?.id ?? null;
         const selectedProfileId = getProfileId();
-
         return !selectedProfileId || selectedProfileId == currentProfileId;
     }
 
@@ -39,7 +46,7 @@
         if (isCurrentProfileHistory()) {
             if (!anixSession) return { content: [], total_count: 0 };
             const data = await anixApi.history.get(pageToLoad);
-            if (data.content) return data;
+            if (data?.content) return data;
         }
 
         const { profile } = await anixApi.profile.get(profileId);
@@ -50,71 +57,199 @@
         };
     }
 
-    function getPageData(pageToLoad = page) {
+    async function fetchPageData(pageToLoad) {
         if (!anixSession && !args?.id) {
             return { content: [], total_count: 0 };
         }
-
         if (isHistoryType()) {
             return getHistoryData(pageToLoad);
         }
-
         if (args.typeBookmark == 0 && !args?.id) {
             return anixApi.favorite.all(args.sort, 0, pageToLoad);
         }
-
         return args?.id != null
             ? anixApi.profileList.getByProfile(args.id, args.typeBookmark, pageToLoad, args.sort)
             : anixApi.profileList.get(args.typeBookmark, pageToLoad, args.sort);
     }
 
-    async function getMainPage() {
-        let data = await getPageData(page);
-        allData = allData.concat(data.content);
-        updateInfo = false;
+    function appendUnique(batch) {
+        if (!Array.isArray(batch) || !batch.length) return 0;
+        let added = 0;
+        const next = items.slice();
+        for (const rel of batch) {
+            if (!rel?.id || seenIds.has(rel.id)) continue;
+            seenIds.add(rel.id);
+            next.push(rel);
+            added++;
+        }
+        if (added > 0) items = next;
+        return added;
     }
 
-    function setTotalCount(count) {
-        total_count = count;
+    function normalizeText(value) {
+        return String(value || "")
+            .toLowerCase()
+            .replace(/ё/g, "е")
+            .trim();
     }
 
-    function setFirstDataCount(count) {
-        firstData_count = count;
+    function matchesQuery(rel, qNorm, tokens) {
+        if (!qNorm) return true;
+        const haystack = normalizeText(
+            [
+                rel.title_ru,
+                rel.title_original,
+                rel.title_alt,
+                rel.year,
+                rel.studio,
+                rel.genres,
+                rel.author,
+                rel.director,
+            ]
+                .filter(Boolean)
+                .join(" ")
+        );
+        if (haystack.includes(qNorm)) return true;
+        return tokens.length > 1 && tokens.every((t) => haystack.includes(t));
+    }
+
+    $: qNorm = normalizeText(searchQuery);
+    $: qTokens = qNorm ? qNorm.split(/\s+/).filter(Boolean) : [];
+    $: filteredItems = qNorm ? items.filter((rel) => matchesQuery(rel, qNorm, qTokens)) : items;
+
+    async function loadInitial() {
+        const myToken = ++reqToken;
+        page = 0;
+        items = [];
+        seenIds = new Set();
+        total_count = 0;
+        hasMore = false;
+        loadError = "";
+        loadingFirst = true;
+        loadingMore = false;
+        loadingAllForSearch = false;
+
+        try {
+            const data = await fetchPageData(0);
+            if (destroyed || myToken !== reqToken) return;
+            const batch = Array.isArray(data?.content) ? data.content : [];
+            appendUnique(batch);
+            total_count = Number.isFinite(data?.total_count) ? data.total_count : batch.length;
+            hasMore = batch.length > 0 && (items.length < total_count || (data?.total_count == null && batch.length >= 25));
+        } catch {
+            if (destroyed || myToken !== reqToken) return;
+            loadError = "Не удалось загрузить список";
+        } finally {
+            if (!destroyed && myToken === reqToken) {
+                loadingFirst = false;
+                if (qNorm && hasMore) {
+                    loadRemainingForSearch(myToken);
+                }
+            }
+        }
+    }
+
+    async function loadNextPage() {
+        if (loadingFirst || loadingMore || loadingAllForSearch || !hasMore) return;
+        const myToken = reqToken;
+        loadingMore = true;
+        try {
+            const nextPage = page + 1;
+            const data = await fetchPageData(nextPage);
+            if (destroyed || myToken !== reqToken) return;
+            const batch = Array.isArray(data?.content) ? data.content : [];
+            const added = appendUnique(batch);
+            page = nextPage;
+            if (Number.isFinite(data?.total_count)) total_count = data.total_count;
+            hasMore = added > 0 && batch.length > 0 && (items.length < total_count || (data?.total_count == null && batch.length >= 25));
+        } catch {
+            // ignore transient scroll fetch error
+        } finally {
+            if (!destroyed && myToken === reqToken) {
+                loadingMore = false;
+            }
+        }
+    }
+
+    async function loadRemainingForSearch(myToken = reqToken) {
+        if (loadingFirst || loadingAllForSearch || !hasMore) return;
+        loadingAllForSearch = true;
+        try {
+            while (!destroyed && myToken === reqToken && normalizeText(searchQuery) && hasMore && page < MAX_SEARCH_PAGES) {
+                if (loadingMore) {
+                    await new Promise((r) => setTimeout(r, 80));
+                    continue;
+                }
+                const nextPage = page + 1;
+                const data = await fetchPageData(nextPage);
+                if (destroyed || myToken !== reqToken) return;
+                const batch = Array.isArray(data?.content) ? data.content : [];
+                const added = appendUnique(batch);
+                page = nextPage;
+                if (Number.isFinite(data?.total_count)) total_count = data.total_count;
+                hasMore = added > 0 && batch.length > 0 && (items.length < total_count || (data?.total_count == null && batch.length >= 25));
+                if (hasMore) {
+                    await new Promise((r) => setTimeout(r, 60));
+                }
+            }
+        } catch {
+            // keep already loaded results visible
+        } finally {
+            if (!destroyed && myToken === reqToken) {
+                loadingAllForSearch = false;
+            }
+        }
+    }
+
+    function onSearchInput(e) {
+        const val = e?.currentTarget?.value ?? searchQuery;
+        searchQuery = val;
+        if (normalizeText(val) && hasMore && !loadingFirst && !loadingAllForSearch) {
+            loadRemainingForSearch(reqToken);
+        }
+    }
+
+    function clearSearch() {
+        searchQuery = "";
     }
 
     function setReleasesType(type) {
         if (args.typeBookmark === type) return;
-        let viewport = document.getElementById("viewport");
-
+        const viewport = document.getElementById("viewport");
         args.typeBookmark = type;
-        page = 0;
-        allData = [];
-        firstData = getPageData(0);
-
-        if (viewport) {
-            viewport.scrollTop = 0;
-        }
+        if (viewport) viewport.scrollTop = 0;
+        if (modalScrollEl) modalScrollEl.scrollTop = 0;
+        loadInitial();
     }
 
-    const scrollEvent = async (e) => {
-        if (
-            e.srcElement.scrollTop >= e.srcElement.scrollHeight - 2000 &&
-            !updateInfo &&
-            total_count > allData.length + firstData_count
-        ) {
-            updateInfo = true;
-            page++;
-            await getMainPage();
+    const scrollEvent = (e) => {
+        if (qNorm) return;
+        const el = e.currentTarget || e.srcElement;
+        if (!el) return;
+        if (el.scrollTop >= el.scrollHeight - 2000 && !loadingMore && hasMore) {
+            loadNextPage();
         }
     };
 
     if (args?.isModal) {
         waitForElm(".releases-container.modal-content").then((elem) => {
+            if (destroyed || !elem) return;
+            modalScrollEl = elem;
             elem.addEventListener("scroll", scrollEvent);
         });
     } else {
         setViewportScrollEvent(scrollEvent);
     }
+
+    loadInitial();
+
+    onDestroy(() => {
+        destroyed = true;
+        reqToken++;
+        if (modalScrollEl) {
+            modalScrollEl.removeEventListener("scroll", scrollEvent);
+        }
+    });
 </script>
 
 <MetaInfo subTitle="Закладки" />
@@ -186,28 +321,80 @@
         id:modal-bookmark={args?.isModal}
     >
         <div class="flex-row releases-title">
-            <span>Всего {total_count}</span>
-            {#if !isHistoryType()}
-                <DropdownButton values={utils.bookmarkSortValues} value={args.sort} width={300} onChange={(e, v) => {
-                    args.sort = v;
-                    page = 0;
-                    allData = [];
-                    firstData = getPageData(0);
-                }}/>
-            {/if}
+            <div class="releases-meta flex-row">
+                <span class="releases-count">
+                    {#if qNorm}
+                        Найдено {filteredItems.length} из {total_count || items.length}
+                    {:else}
+                        Всего {total_count || items.length}
+                    {/if}
+                </span>
+                {#if loadingAllForSearch}
+                    <span class="search-loading-pill">Догружаю {items.length}/{total_count || "?"}...</span>
+                {/if}
+            </div>
+
+            <div class="releases-controls flex-row">
+                <div class="bookmark-search-wrap">
+                    <input
+                        type="text"
+                        class="bookmark-search-input"
+                        bind:value={searchQuery}
+                        oninput={onSearchInput}
+                        onkeydown={(e) => {
+                            if (e.key === "Escape") clearSearch();
+                        }}
+                        placeholder="Поиск по списку (название, год, студия)..."
+                        aria-label="Поиск по списку"
+                    />
+                    {#if searchQuery}
+                        <button
+                            type="button"
+                            class="bookmark-search-clear"
+                            title="Очистить поиск"
+                            onclick={clearSearch}
+                        >
+                            ×
+                        </button>
+                    {/if}
+                </div>
+
+                {#if !isHistoryType()}
+                    <DropdownButton
+                        values={utils.bookmarkSortValues}
+                        value={args.sort}
+                        width={260}
+                        onChange={(e, v) => {
+                            args.sort = v;
+                            loadInitial();
+                        }}
+                    />
+                {/if}
+            </div>
         </div>
-        {#await firstData}
+
+        {#if loadingFirst}
             <Preloader />
-        {:then Releases}
-            {setTotalCount(Releases.total_count ?? Releases.content.length)}
-            {setFirstDataCount(Releases.content.length)}
-            {#each Releases.content as Release (Release.id)}
+        {:else if loadError}
+            <div class="bookmarks-empty">{loadError}</div>
+        {:else if filteredItems.length === 0}
+            <div class="bookmarks-empty">
+                {#if qNorm}
+                    {loadingAllForSearch
+                        ? `Ищу «${searchQuery.trim()}»...`
+                        : `По запросу «${searchQuery.trim()}» ничего не найдено`}
+                {:else}
+                    В этом разделе пока пусто
+                {/if}
+            </div>
+        {:else}
+            {#each filteredItems as Release (Release.id)}
                 <AnimeRowItem anime={Release} inModal={args?.isModal} />
             {/each}
-            {#each allData as Release (Release.id)}
-                <AnimeRowItem anime={Release} inModal={args?.isModal} />
-            {/each}
-        {/await}
+            {#if loadingMore}
+                <div class="bookmarks-more">Загружаю ещё...</div>
+            {/if}
+        {/if}
     </div>
 {/if}
 
@@ -221,7 +408,102 @@
         margin-top: var(--margin-title, 16px);
         margin-left: 23px;
         margin-right: 23px;
+        margin-bottom: 10px;
         justify-content: space-between;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+    }
+
+    .releases-meta {
+        align-items: center;
+        gap: 10px;
+    }
+
+    .releases-count {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--main-text-color);
+        white-space: nowrap;
+    }
+
+    .search-loading-pill {
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        color: var(--secondary-text-color);
+        background: rgba(var(--accent-rgb), 0.14);
+        border: 1px solid rgba(var(--accent-rgb), 0.28);
+        white-space: nowrap;
+    }
+
+    .releases-controls {
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+        justify-content: flex-end;
+        min-width: 240px;
+        flex-wrap: wrap;
+    }
+
+    .bookmark-search-wrap {
+        position: relative;
+        flex: 1;
+        max-width: 340px;
+        min-width: 200px;
+    }
+
+    .bookmark-search-input {
+        width: 100%;
+        height: 36px;
+        padding: 0 32px 0 13px;
+        border-radius: 10px;
+        border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+        background-color: var(--alt-background-color);
+        color: var(--main-text-color);
+        font-size: 13px;
+        outline: none;
+        box-sizing: border-box;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .bookmark-search-input::placeholder {
+        color: var(--third-text-color);
+    }
+
+    .bookmark-search-input:focus {
+        border-color: rgba(var(--accent-rgb), 0.72);
+        box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.16);
+    }
+
+    .bookmark-search-clear {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        line-height: 1;
+        color: var(--secondary-text-color);
+        background: rgba(255, 255, 255, 0.06);
+    }
+
+    .bookmark-search-clear:hover {
+        color: var(--main-text-color);
+        background: rgba(255, 255, 255, 0.14);
+    }
+
+    .bookmarks-empty,
+    .bookmarks-more {
+        padding: 36px 24px;
+        text-align: center;
+        color: var(--secondary-text-color);
+        font-size: 14px;
     }
 
     .releases-container.modal-content {

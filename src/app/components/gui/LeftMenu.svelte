@@ -223,23 +223,23 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
-        margin-top: 16px;
+        gap: calc(4px * var(--sidebar-scale, 1));
+        margin-top: calc(16px * var(--sidebar-scale, 1));
     }
 
     .bottom-menu-content {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
+        gap: calc(4px * var(--sidebar-scale, 1));
         margin-top: auto;
         width: 100%;
-        margin-bottom: 16px;
+        margin-bottom: calc(16px * var(--sidebar-scale, 1));
     }
 
     .menu-hidden {
-        width: 72px;
-        min-width: 72px;
+        width: calc(72px * var(--sidebar-scale, 1));
+        min-width: calc(72px * var(--sidebar-scale, 1));
     }
 
     .wt-menu-wrap {

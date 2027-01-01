@@ -15,8 +15,8 @@
 <style>
     .left-menu-avatar-wrap {
         position: relative;
-        width: 46px;
-        height: 46px;
+        width: calc(46px * var(--sidebar-scale, 1));
+        height: calc(46px * var(--sidebar-scale, 1));
         display: flex;
         align-items: center;
         justify-content: center;
@@ -24,14 +24,14 @@
 
     .left-menu-profile img {
         border-radius: 50%;
-        width: 46px;
-        height: 46px;
+        width: calc(46px * var(--sidebar-scale, 1));
+        height: calc(46px * var(--sidebar-scale, 1));
         object-fit: cover;
         display: block;
     }
 
     .left-menu-profile {
-        margin-bottom: 12px;
+        margin-bottom: calc(12px * var(--sidebar-scale, 1));
         margin-top: 2px;
         overflow: visible;
     }

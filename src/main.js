@@ -417,6 +417,15 @@ handle("window:isFullScreen", () => {
   return mainWindow?.isFullScreen() ?? false;
 })
 
+handle("window:setZoomFactor", (factor) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const num = Number(factor);
+  if (!Number.isFinite(num)) return false;
+  const clamped = Math.max(0.75, Math.min(1.4, num));
+  mainWindow.webContents.setZoomFactor(clamped);
+  return clamped;
+})
+
 const anixartClients = new Map();
 function getAnixartClient(targetHost, sessionToken) {
   const key = `${targetHost}|${sessionToken || ''}`;
@@ -1284,5 +1293,151 @@ handle("listImport:enrichLib", async (slug, libKind) => {
     return data ? { ok: true, ...data } : { ok: false };
   } catch {
     return { ok: false };
+  }
+});
+
+// Anime screenshot search via trace.moe (free, zero-auth)
+const SCREENSHOT_MAX_BYTES = 25 * 1024 * 1024;
+const screenshotMimeByExt = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+};
+
+function mapTraceMoeResults(json) {
+  if (json?.error) {
+    throw new Error(String(json.error));
+  }
+  const raw = Array.isArray(json?.result) ? json.result : [];
+  const seen = new Set();
+  const out = [];
+  for (const r of raw) {
+    const anilist = r?.anilist && typeof r.anilist === 'object' ? r.anilist : null;
+    const key = `${anilist?.id || r?.filename || ''}|${r?.episode ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const t = anilist?.title || {};
+    const year = anilist?.seasonYear || anilist?.startDate?.year || null;
+    out.push({
+      anilistId: anilist?.id || null,
+      idMal: anilist?.idMal || null,
+      titleEnglish: t.english || '',
+      titleRomaji: t.romaji || '',
+      titleNative: t.native || '',
+      synonyms: Array.isArray(anilist?.synonyms) ? anilist.synonyms.slice(0, 5) : [],
+      year,
+      episodesTotal: anilist?.episodes || null,
+      format: anilist?.format || '',
+      isAdult: Boolean(anilist?.isAdult),
+      cover: anilist?.coverImage?.large || anilist?.coverImage?.medium || '',
+      filename: r?.filename || '',
+      episode: r?.episode ?? null,
+      from: Number.isFinite(r?.from) ? r.from : null,
+      to: Number.isFinite(r?.to) ? r.to : null,
+      similarity: Number.isFinite(r?.similarity) ? r.similarity : 0,
+      previewImage: typeof r?.image === 'string' && r.image.startsWith('https://') ? r.image : '',
+      previewVideo: typeof r?.video === 'string' && r.video.startsWith('https://') ? r.video : '',
+    });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+function traceMoeErrorMessage(status, fallback) {
+  if (status === 429) return 'Слишком много запросов к trace.moe — подожди минуту и попробуй снова.';
+  if (status === 400 || status === 413) return 'Изображение не подходит или слишком большое (макс. 25 МБ).';
+  if (status === 402) return 'Исчерпан дневной лимит trace.moe — попробуй позже.';
+  if (status >= 500) return `Сервер trace.moe временно недоступен (HTTP ${status}).`;
+  return fallback || 'Не удалось выполнить поиск по скриншоту.';
+}
+
+handle("screenshotSearch:pickFile", async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: "Выберите скриншот из аниме",
+    properties: ['openFile'],
+    filters: [{ name: "Изображения", extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+  });
+  if (canceled || !filePaths?.length) return { canceled: true };
+  try {
+    const filePath = filePaths[0];
+    const ext = path.extname(filePath).toLowerCase();
+    const mime = screenshotMimeByExt[ext];
+    if (!mime) return { ok: false, error: "Неподдерживаемый формат изображения" };
+    const stat = fs.statSync(filePath);
+    if (stat.size > SCREENSHOT_MAX_BYTES) {
+      return { ok: false, error: "Файл слишком большой (максимум 25 МБ)" };
+    }
+    const buf = fs.readFileSync(filePath);
+    return {
+      ok: true,
+      name: path.basename(filePath),
+      mime,
+      dataUrl: `data:${mime};base64,${buf.toString('base64')}`,
+    };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Не удалось прочитать файл" };
+  }
+});
+
+handle("screenshotSearch:searchDataUrl", async (dataUrl) => {
+  if (typeof dataUrl !== 'string') {
+    return { ok: false, error: "Некорректные данные изображения" };
+  }
+  const m = /^data:(image\/(?:png|jpeg|webp|gif|bmp));base64,([\s\S]+)$/i.exec(dataUrl);
+  if (!m) {
+    return { ok: false, error: "Поддерживаются PNG, JPG, WebP, GIF и BMP" };
+  }
+  const mime = m[1].toLowerCase();
+  const buf = Buffer.from(m[2], 'base64');
+  if (!buf.length || buf.length > SCREENSHOT_MAX_BYTES) {
+    return { ok: false, error: "Недопустимый размер изображения (макс. 25 МБ)" };
+  }
+  try {
+    const res = await fetch('https://api.trace.moe/search?anilistInfo&cutBorders', {
+      method: 'POST',
+      headers: { 'Content-Type': mime, 'User-Agent': 'AnixartMet/1.3.8' },
+      body: buf,
+      signal: AbortSignal.timeout(18000),
+    });
+    if (!res.ok) {
+      return { ok: false, error: traceMoeErrorMessage(res.status) };
+    }
+    const json = await res.json();
+    return { ok: true, results: mapTraceMoeResults(json) };
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      return { ok: false, error: "Сервер trace.moe не ответил вовремя — попробуй ещё раз." };
+    }
+    return { ok: false, error: err?.message || "Не удалось связаться с trace.moe" };
+  }
+});
+
+handle("screenshotSearch:searchUrl", async (rawUrl) => {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error();
+  } catch {
+    return { ok: false, error: "Введите корректную ссылку http:// или https:// на картинку" };
+  }
+  try {
+    const res = await fetch(`https://api.trace.moe/search?anilistInfo&cutBorders&url=${encodeURIComponent(parsed.href)}`, {
+      headers: { 'User-Agent': 'AnixartMet/1.3.8' },
+      signal: AbortSignal.timeout(18000),
+    });
+    if (!res.ok) {
+      return { ok: false, error: traceMoeErrorMessage(res.status) };
+    }
+    const json = await res.json();
+    return { ok: true, results: mapTraceMoeResults(json) };
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      return { ok: false, error: "Сервер trace.moe не ответил вовремя — попробуй ещё раз." };
+    }
+    return { ok: false, error: err?.message || "Не удалось связаться с trace.moe" };
   }
 });

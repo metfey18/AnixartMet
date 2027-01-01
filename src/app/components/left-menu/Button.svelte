@@ -25,12 +25,17 @@
         flex-direction: row;
         align-items: center;
         justify-content: center;
-        height: 44px;
-        width: 48px;
-        border-radius: 13px;
+        height: calc(44px * var(--sidebar-scale, 1));
+        width: calc(48px * var(--sidebar-scale, 1));
+        border-radius: calc(13px * var(--sidebar-scale, 1));
         position: relative;
         transition: background-color 0.18s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
         opacity: 0.72;
+    }
+
+    .left-menu-button :global(svg) {
+        width: calc(20px * var(--sidebar-scale, 1)) !important;
+        height: calc(20px * var(--sidebar-scale, 1)) !important;
     }
 
     .left-menu-button:hover {
@@ -48,9 +53,9 @@
     .selected::before {
         content: "";
         position: absolute;
-        left: -12px;
-        top: 10px;
-        bottom: 10px;
+        left: calc(-12px * var(--sidebar-scale, 1));
+        top: calc(10px * var(--sidebar-scale, 1));
+        bottom: calc(10px * var(--sidebar-scale, 1));
         width: 3.5px;
         border-radius: 0 4px 4px 0;
         background: var(--accent-color, var(--accent-color));

@@ -77,11 +77,18 @@ contextBridge.exposeInMainWorld('listImport', {
   enrichLib: (slug, libKind) => ipcRenderer.invoke('listImport:enrichLib', slug, libKind),
 });
 
+contextBridge.exposeInMainWorld('screenshotSearch', {
+  pickFile: () => ipcRenderer.invoke('screenshotSearch:pickFile'),
+  searchDataUrl: (dataUrl) => ipcRenderer.invoke('screenshotSearch:searchDataUrl', dataUrl),
+  searchUrl: (url) => ipcRenderer.invoke('screenshotSearch:searchUrl', url),
+});
+
 contextBridge.exposeInMainWorld('elecWindow', {
   getSize: () => ipcRenderer.invoke('window:getSize'),
   exitFullscreen: () => ipcRenderer.invoke('window:leaveFullScreen'),
   enterFullscreen: () => ipcRenderer.invoke('window:enterFullScreen'),
   isFullscreen: () => ipcRenderer.invoke('window:isFullScreen'),
+  setZoomFactor: (factor) => ipcRenderer.invoke('window:setZoomFactor', factor),
   onFullscreenChange: (callback) => {
     const listener = (_event, state) => callback(Boolean(state));
     ipcRenderer.on('window:fullscreenChanged', listener);
