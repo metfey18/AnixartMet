@@ -36,6 +36,7 @@ const initialState = {
         error: null,
         progress: null,
     },
+    pendingInvite: null,
 };
 
 export const watchTogetherStore = writable({ ...initialState });
@@ -109,6 +110,17 @@ export function initWatchTogether() {
         })
         .catch(() => {});
 
+    window.watchTogether.consumePendingInvite?.()
+        .then((invite) => {
+            if (invite?.address && invite?.roomCode) {
+                watchTogetherStore.update((prev) => ({
+                    ...prev,
+                    pendingInvite: invite,
+                }));
+            }
+        })
+        .catch(() => {});
+
     unsubscribeFrame = selectedAvatarFrame.subscribe((frame) => {
         const cur = get(watchTogetherStore);
         if (cur.active) {
@@ -123,6 +135,15 @@ export function initWatchTogether() {
         switch (type) {
             case "state":
                 watchTogetherStore.update((prev) => mergeMainState(prev, payload));
+                break;
+
+            case "invite":
+                if (payload?.address && payload?.roomCode) {
+                    watchTogetherStore.update((prev) => ({
+                        ...prev,
+                        pendingInvite: payload,
+                    }));
+                }
                 break;
 
             case "tunnel":
@@ -338,6 +359,13 @@ export function setWatchTogetherMediaStatus({ resolving, error = null }) {
         ...prev,
         resolvingMedia: Boolean(resolving),
         mediaError: error,
+    }));
+}
+
+export function clearPendingWatchTogetherInvite() {
+    watchTogetherStore.update((prev) => ({
+        ...prev,
+        pendingInvite: null,
     }));
 }
 

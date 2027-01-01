@@ -22,8 +22,21 @@ export function applyUiScales(guiSettings = {}) {
     const s = normalizeUiScales(guiSettings);
     const root = document.documentElement;
     if (root) {
+        const rs = s.releaseScale / 100;
+        const posterH = 205 * rs;
+        const headerH =
+            25 * (0.45 + 0.55 * rs) +
+            6 * rs +
+            17.5 * (0.55 + 0.45 * rs) +
+            10 * rs;
+        const lineH = 21.7 * (0.55 + 0.45 * rs);
+        const descLines = Math.max(
+            4,
+            Math.min(10, Math.floor((posterH - headerH + 2) / lineH)),
+        );
         root.style.setProperty("--sidebar-scale", String(s.sidebarScale / 100));
-        root.style.setProperty("--release-scale", String(s.releaseScale / 100));
+        root.style.setProperty("--release-scale", String(rs));
+        root.style.setProperty("--release-desc-lines", String(descLines));
     }
     try {
         window.elecWindow?.setZoomFactor?.(s.uiScale / 100);

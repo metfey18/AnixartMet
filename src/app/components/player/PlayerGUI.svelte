@@ -56,8 +56,27 @@
     export let onCancelNextCountdown = null;
     export let switchToast = "";
 
+    let clickPauseTimer = null;
+    let justFinishedScrubbing = false;
+
+    function togglePlayPause() {
+        if (!video) return;
+        if (video.paused) startPlayback();
+        else video.pause();
+    }
+
+    function isPlayerControlTarget(target) {
+        return Boolean(
+            target?.closest?.(
+                "button, input, .gui-bottom-bar, .gui-top-bar, .gui-dropdown-left, .gui-settings-dropdown, .wt-react-popover, .skip-segment-btn, .next-ep-card",
+            ),
+        );
+    }
+
     function handleDoubleClick(e) {
-        if (e.target?.closest?.("button, input, .gui-bottom-bar, .gui-dropdown-left, .gui-settings-dropdown, .wt-react-popover, .skip-segment-btn, .next-ep-card")) {
+        clearTimeout(clickPauseTimer);
+        clickPauseTimer = null;
+        if (isPlayerControlTarget(e.target)) {
             return;
         }
         isFullscreen ? elecWindow.exitFullscreen() : elecWindow.enterFullscreen();
@@ -231,7 +250,10 @@
     let relatedMaxPage = 0;
     export let volumePercent = 50;
 
-    function onClickGui() {
+    function onClickGui(e) {
+        if (isPlayerControlTarget(e.target)) return;
+
+        const hadOverlay = showSettings || dropdownShowed || showReactions;
         dropdownRequest++;
         dropdownError = null;
         if (showSettings) {
@@ -245,6 +267,14 @@
         if (showReactions) {
             showReactions = false;
         }
+
+        if (hadOverlay || isScrubbing || justFinishedScrubbing) return;
+
+        clearTimeout(clickPauseTimer);
+        clickPauseTimer = setTimeout(() => {
+            clickPauseTimer = null;
+            togglePlayPause();
+        }, 180);
     }
 
     function onElementClick(e) {
@@ -489,6 +519,7 @@
     }
 
     onDestroy(() => {
+        clearTimeout(clickPauseTimer);
         dropdownRequest++;
         destroyPreview();
         if (boundPipVideo) {
@@ -518,6 +549,10 @@
     function playerMouseUp(e) {
         if (isScrubbing) {
             isScrubbing = false;
+            justFinishedScrubbing = true;
+            setTimeout(() => {
+                justFinishedScrubbing = false;
+            }, 0);
             onUserSeek?.(video?.currentTime ?? 0, "seek", false);
             startPlayback();
         }
@@ -561,6 +596,10 @@
     function timelineMouseUp(e) {
         if (!isScrubbing) return;
         isScrubbing = false;
+        justFinishedScrubbing = true;
+        setTimeout(() => {
+            justFinishedScrubbing = false;
+        }, 0);
         onUserSeek?.(video?.currentTime ?? 0, "seek", false);
         startPlayback();
     }
@@ -635,17 +674,38 @@
     <div class="gui-middle-bar">
         <button
             class="gui-play-button"
+            aria-label={isPaused ? "Воспроизвести" : "Пауза"}
             onclick={(e) => {
-                if (!video) return;
-                if (video.paused) startPlayback();
-                else video.pause();
-                e.target.blur();
+                e.stopPropagation();
+                clearTimeout(clickPauseTimer);
+                clickPauseTimer = null;
+                togglePlayPause();
+                e.currentTarget.blur();
             }}
         >
             {#if isPaused}
-                ▶
+                <svg
+                    class="gui-play-icon"
+                    viewBox="0 0 24 24"
+                    width="30"
+                    height="30"
+                    fill="currentColor"
+                    aria-hidden="true"
+                >
+                    <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.97-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z" />
+                </svg>
             {:else}
-                ❚❚
+                <svg
+                    class="gui-pause-icon"
+                    viewBox="0 0 24 24"
+                    width="28"
+                    height="28"
+                    fill="currentColor"
+                    aria-hidden="true"
+                >
+                    <rect x="6.5" y="5" width="4" height="14" rx="1.4" />
+                    <rect x="13.5" y="5" width="4" height="14" rx="1.4" />
+                </svg>
             {/if}
         </button>
     </div>
@@ -1185,15 +1245,26 @@
         margin: 0 2px;
     }
 
-    .hide-gui {
-        animation: hide-gui 0.28s forwards;
+    .player-gui .gui-top-bar,
+    .player-gui .gui-middle-bar,
+    .player-gui .gui-bottom-bar,
+    .player-gui .gui-dropdown-left,
+    .player-gui .gui-settings-dropdown {
+        transition: opacity 0.26s ease;
     }
 
-    @keyframes hide-gui {
-        100% {
-            opacity: 0;
-            display: none;
-        }
+    .player-gui.hide-gui {
+        cursor: none;
+    }
+
+    .player-gui.hide-gui .gui-top-bar,
+    .player-gui.hide-gui .gui-middle-bar,
+    .player-gui.hide-gui .gui-bottom-bar,
+    .player-gui.hide-gui .gui-dropdown-left,
+    .player-gui.hide-gui .gui-settings-dropdown,
+    .player-gui.hide-gui .gui-play-button {
+        opacity: 0;
+        pointer-events: none;
     }
 
     .gui-bottom-bar {
@@ -1245,6 +1316,8 @@
     .gui-play-button {
         pointer-events: auto;
         display: flex;
+        padding: 0;
+        line-height: 0;
         border-radius: 50%;
         width: 74px;
         height: 74px;
@@ -1254,10 +1327,19 @@
         backdrop-filter: blur(6px);
         border: 1.5px solid rgba(255, 255, 255, 0.18);
         box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
-        font-size: 26px;
         transition: background 0.18s ease, border-color 0.18s ease, transform 0.16s ease, box-shadow 0.2s ease;
         color: #ffffff;
         cursor: pointer;
+    }
+
+    .gui-play-icon,
+    .gui-pause-icon {
+        display: block;
+        flex-shrink: 0;
+    }
+
+    .gui-play-icon {
+        transform: translateX(1px);
     }
 
     .gui-play-button:hover {

@@ -238,13 +238,16 @@
 
     .collection-cover {
         border-radius: 15px;
-        height: 500px;
-        width: 890px;
+        width: 100%;
+        max-width: 890px;
+        aspect-ratio: 890 / 500;
+        height: auto;
         object-fit: cover;
     }
 
     .collection-author {
-        width: 880px;
+        width: 100%;
+        max-width: 880px;
         margin-top: 20px;
         align-items: center;
         justify-content: space-between;
@@ -256,7 +259,8 @@
     }
 
     .collection-description {
-        width: 880px;
+        width: 100%;
+        max-width: 880px;
         margin-top: 20px;
         color: var(--secondary-text-color);
         white-space: break-spaces;
@@ -295,7 +299,8 @@
     }
 
     .collection-buttons {
-        width: 880px;
+        width: 100%;
+        max-width: 880px;
         gap: 10px;
         margin-top: 15px;
     }

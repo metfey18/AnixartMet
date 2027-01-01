@@ -50,9 +50,9 @@
 <div
     class="anime-poster"
     style="
---width: {size.width}px; 
---height: {size.height}px; 
---border-radius: {borderRadius}px; 
+--width: {size.width != null ? `calc(${size.width}px * var(--poster-scale, 1))` : 'auto'}; 
+--height: {size.height != null ? `calc(${size.height}px * var(--poster-scale, 1))` : 'auto'}; 
+--border-radius: calc({borderRadius}px * var(--poster-scale, 1)); 
 --shadow-color: var({style.shadowColor}); 
 --color: var({style.color}, transparent); 
 --border-enabled: {style.borderEnabled ? 'solid' : 'none'}; 
@@ -117,7 +117,7 @@
         border-radius: var(--border-radius);
         outline-color: var(--color);
         outline-style: var(--border-enabled);
-        outline-width: 3px;
+        outline-width: calc(3px * var(--poster-scale, 1));
         object-fit: cover;
         image-rendering: -webkit-optimize-contrast;
         image-rendering: high-quality;
@@ -132,23 +132,23 @@
 
     .poster-snow-cap {
         position: absolute;
-        top: -5px;
-        left: -2px;
-        width: calc(var(--width) + 4px);
-        height: 24px;
+        top: calc(-5px * var(--poster-scale, 1));
+        left: calc(-2px * var(--poster-scale, 1));
+        width: calc(var(--width) + 4px * var(--poster-scale, 1));
+        height: calc(24px * var(--poster-scale, 1));
         z-index: calc(var(--z-index) + 2);
         pointer-events: none;
         transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .anime-poster:hover .poster-snow-cap {
-        transform: translateY(-2px) scale(1.03);
+        transform: translateY(calc(-2px * var(--poster-scale, 1))) scale(1.03);
     }
 
     .anime-poster-skeleton {
         outline-color: var(--color);
         outline-style: var(--border-enabled);
-        outline-width: 3px;
+        outline-width: calc(3px * var(--poster-scale, 1));
         width: var(--width);
         height: var(--height);
         border-radius: var(--border-radius);
@@ -166,19 +166,23 @@
 
     .anime-poster-text {
         position: absolute;
-        bottom: 8px;
-        left: 6px;
-        right: 6px;
+        bottom: calc(8px * var(--poster-scale, 1));
+        left: calc(6px * var(--poster-scale, 1));
+        right: calc(6px * var(--poster-scale, 1));
         z-index: calc(var(--z-index) + 1);
         justify-content: center;
         align-items: center;
         background-color: var(--color);
-        height: 24px;
+        height: calc(24px * var(--poster-scale, 1));
         border-radius: 999px;
         color: #ffffff;
-        font-size: 12px;
+        font-size: calc(12px * var(--poster-scale, 1));
         font-weight: 700;
         letter-spacing: 0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 0 calc(4px * var(--poster-scale, 1));
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
     }

@@ -17,7 +17,7 @@
     <div class="full-row-anime-poster">
         <AnimePoster size={{ width: 140, height: 205 }} zIndex={inModal ? 2 : 0} posterInfo={{poster: anime.image, title: anime.title ?? anime.title_ru}} shadow={true} borderRadius={20} posterStyle={anime.profile_list_status ?? 0}/>
     </div>
-    <div class="flex-column">
+    <div class="anime-full-row-body flex-column">
         <div class="anime-item-title">{anime.title_ru}</div>
         <slot></slot>
         <div class="anime-item-epCount flex-row">
@@ -69,11 +69,16 @@
     }
 
     anime-full-row-card:hover :global(.poster-snow-cap) {
-        transform: translateY(-3px) scale(1.045);
+        transform: translateY(calc(-3px * var(--release-scale, 1))) scale(1.045);
     }
 
     anime-full-row-card:hover .anime-item-title {
         color: #fff;
+    }
+
+    .anime-full-row-body {
+        flex: 1;
+        min-width: 0;
     }
 
     .anime-item-title {
@@ -82,7 +87,7 @@
         color: var(--main-text-color);
         letter-spacing: -0.015em;
         line-height: 1.28;
-        margin-bottom: 6px;
+        margin-bottom: calc(6px * var(--release-scale, 1));
         transition: color 0.18s ease;
     }
 
@@ -90,25 +95,19 @@
         font-size: calc(var(--anime-full-row-epCount-size) * (0.55 + 0.45 * var(--release-scale, 1)));
         color: var(--secondary-text-color);
         font-weight: var(--anime-full-row-epCount-weight);
-        margin-bottom: 10px;
+        margin-bottom: calc(10px * var(--release-scale, 1));
         align-items: center;
     }
 
     :global(.dot) {
-        margin-left: 6px;
-        margin-right: 6px;
+        margin-left: calc(6px * var(--release-scale, 1));
+        margin-right: calc(6px * var(--release-scale, 1));
     }
 
     .full-row-anime-poster {
+        --poster-scale: var(--release-scale, 1);
         margin-right: calc(24px * var(--release-scale, 1));
         flex-shrink: 0;
-    }
-
-    .full-row-anime-poster :global(.anime-poster),
-    .full-row-anime-poster :global(.anime-poster img),
-    .full-row-anime-poster :global(.anime-poster-skeleton) {
-        width: calc(140px * var(--release-scale, 1)) !important;
-        height: calc(205px * var(--release-scale, 1)) !important;
     }
 
     .anime-item-description {
@@ -117,8 +116,8 @@
         line-height: var(--anime-full-row-description-line-height);
         font-weight: var(--anime-full-row-description-weight);
         display: -webkit-box;
-        -webkit-line-clamp: 4;
-        line-clamp: 4;
+        -webkit-line-clamp: var(--release-desc-lines, 6);
+        line-clamp: var(--release-desc-lines, 6);
         -webkit-box-orient: vertical;
         overflow: hidden;
     }

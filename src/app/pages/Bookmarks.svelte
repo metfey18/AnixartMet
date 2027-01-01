@@ -411,7 +411,7 @@
         margin-bottom: 10px;
         justify-content: space-between;
         align-items: center;
-        gap: 14px;
+        gap: calc(14px * (0.75 + 0.25 * var(--release-scale, 1)));
         flex-wrap: wrap;
     }
 
@@ -421,7 +421,7 @@
     }
 
     .releases-count {
-        font-size: 14px;
+        font-size: calc(14px * (0.75 + 0.25 * var(--release-scale, 1)));
         font-weight: 600;
         color: var(--main-text-color);
         white-space: nowrap;
@@ -430,7 +430,7 @@
     .search-loading-pill {
         padding: 3px 9px;
         border-radius: 999px;
-        font-size: 11.5px;
+        font-size: calc(11.5px * (0.75 + 0.25 * var(--release-scale, 1)));
         color: var(--secondary-text-color);
         background: rgba(var(--accent-rgb), 0.14);
         border: 1px solid rgba(var(--accent-rgb), 0.28);
@@ -449,19 +449,19 @@
     .bookmark-search-wrap {
         position: relative;
         flex: 1;
-        max-width: 340px;
+        max-width: calc(340px * (0.75 + 0.25 * var(--release-scale, 1)));
         min-width: 200px;
     }
 
     .bookmark-search-input {
         width: 100%;
-        height: 36px;
+        height: calc(36px * (0.75 + 0.25 * var(--release-scale, 1)));
         padding: 0 32px 0 13px;
         border-radius: 10px;
         border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
         background-color: var(--alt-background-color);
         color: var(--main-text-color);
-        font-size: 13px;
+        font-size: calc(13px * (0.75 + 0.25 * var(--release-scale, 1)));
         outline: none;
         box-sizing: border-box;
         transition: border-color 0.16s ease, box-shadow 0.16s ease;
@@ -520,25 +520,36 @@
 
     .releases-type {
         width: 100%;
-        height: 54px;
-        justify-content: center;
+        height: calc(54px * (0.75 + 0.25 * var(--release-scale, 1)));
+        justify-content: space-evenly;
         align-items: center;
         position: sticky;
         top: 0;
+        padding: 0 12px;
+        box-sizing: border-box;
+        gap: 2px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
         background-color: var(--background-color);
         border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
         z-index: 2;
     }
 
+    .releases-type::-webkit-scrollbar {
+        display: none;
+    }
+
     .releases-type-title {
-        margin-right: auto;
+        flex-shrink: 0;
         height: 100%;
-        padding-left: 20px;
-        padding-right: 20px;
-        font-size: 15px !important;
+        padding-left: calc(18px * (0.75 + 0.25 * var(--release-scale, 1)));
+        padding-right: calc(18px * (0.75 + 0.25 * var(--release-scale, 1)));
+        font-size: calc(15px * (0.75 + 0.25 * var(--release-scale, 1))) !important;
         display: flex;
         justify-content: center;
         align-items: center;
+        white-space: nowrap;
         color: var(--third-text-color);
         transition: color 0.18s ease, background-color 0.18s ease;
         font-weight: 500;
@@ -552,11 +563,11 @@
     }
 
     .releases-type-title:last-child {
-        margin-right: 48px;
+        margin-right: 0;
     }
 
     .releases-type-title:first-child {
-        margin-left: 48px;
+        margin-left: 0;
     }
 
     .selected {

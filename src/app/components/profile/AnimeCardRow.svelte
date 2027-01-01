@@ -45,20 +45,22 @@
 <style>
     .anime-card-row {
         width: 100%;
+        flex-wrap: wrap;
+        gap: calc(14px * (0.65 + 0.35 * var(--release-scale, 1)));
     }
 
     .anime-card-row:last-child {
-        margin-bottom: 20px;
+        margin-bottom: calc(20px * (0.65 + 0.35 * var(--release-scale, 1)));
     }
 
     :global(.anime-release-addon svg) {
-        margin-left: 8px;
-        margin-right: 6px;
+        margin-left: calc(8px * (0.65 + 0.35 * var(--release-scale, 1)));
+        margin-right: calc(6px * (0.65 + 0.35 * var(--release-scale, 1)));
     }
 
     .anime-release-addon {
         align-items: center;
-        font-size: 16px;
+        font-size: calc(16px * (0.65 + 0.35 * var(--release-scale, 1)));
         color: var(--main-text-color);
         font-weight: 600;
         margin-bottom: 4px;
@@ -68,13 +70,14 @@
 
     .third-text {
         color: var(--third-text-color);
-        font-size: 12px;
+        font-size: calc(12px * (0.65 + 0.35 * var(--release-scale, 1)));
         font-weight: 500;
     }
 
     .anime-card-release {
+        --poster-scale: calc(0.65 + 0.35 * var(--release-scale, 1));
         margin-right: auto;
-        max-width: 179px;
+        max-width: calc(179px * var(--poster-scale));
     }
 
     .anime-card-release:last-child {
@@ -82,13 +85,13 @@
     }
 
     .anime-release-title {
-        font-size: 14px;
+        font-size: calc(14px * (0.65 + 0.35 * var(--release-scale, 1)));
         color: var(--main-text-color);
         font-weight: 600;
     }
 
     .anime-release-info {
         width: 100%;
-        margin-top: 5px;
+        margin-top: calc(5px * (0.65 + 0.35 * var(--release-scale, 1)));
     }
 </style>

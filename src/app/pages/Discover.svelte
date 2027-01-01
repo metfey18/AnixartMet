@@ -199,6 +199,11 @@
         height: max-content;
     }
 
+    .anime-row {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
     .card {
         margin-left: 0px;
         margin-right: auto;
@@ -218,7 +223,7 @@
     }
 
     .main-title {
-        font-size: 28px;
+        font-size: calc(28px * (0.7 + 0.3 * var(--release-scale, 1)));
         font-weight: 500;
         color: var(--main-text-color);
     }
@@ -252,17 +257,18 @@
         background-color: var(--alt-background-color);
         color: var(--main-text-color);
         border-radius: 6px;
-        padding-left: 8px;
-        padding-right: 8px;
-        padding-top: 4px;
-        padding-bottom: 4px;
-        margin-bottom: 5px;
-        font-size: 14px;
+        padding-left: calc(8px * (0.7 + 0.3 * var(--release-scale, 1)));
+        padding-right: calc(8px * (0.7 + 0.3 * var(--release-scale, 1)));
+        padding-top: calc(4px * (0.7 + 0.3 * var(--release-scale, 1)));
+        padding-bottom: calc(4px * (0.7 + 0.3 * var(--release-scale, 1)));
+        margin-bottom: calc(5px * var(--release-scale, 1));
+        font-size: calc(14px * (0.7 + 0.3 * var(--release-scale, 1)));
         display: flex;
         width: fit-content;
     }
 
     .interesting-item {
+        --poster-scale: calc(0.65 + 0.35 * var(--release-scale, 1));
         flex: 0 0 auto;
         scroll-snap-align: center;
         justify-content: flex-start;
@@ -270,7 +276,7 @@
     }
 
     .interesting-item-title {
-        font-size: var(--anime-full-row-title-size);
+        font-size: calc(var(--anime-full-row-title-size) * (0.65 + 0.35 * var(--release-scale, 1)));
         font-weight: var(--anime-full-row-title-weight);
         color: var(--main-text-color);
         margin-bottom: 5px;
@@ -278,7 +284,7 @@
     }
 
     .interesting-item-description {
-        font-size: var(--anime-full-row-description-size);
+        font-size: calc(var(--anime-full-row-description-size) * (0.65 + 0.35 * var(--release-scale, 1)));
         color: var(--third-text-color);
         line-height: var(--anime-full-row-description-line-height);
         font-weight: var(--anime-full-row-description-weight);

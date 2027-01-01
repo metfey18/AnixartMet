@@ -125,11 +125,15 @@
     }
 
     onMount(() => {
+        if (imgEl?.complete && imgEl.naturalWidth) {
+            onImgLoad();
+        }
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
     });
 
-    $: renderScale = baseScale() * zoom;
+    $: currentBaseScale = imgW && imgH ? Math.max(VIEW / imgW, VIEW / imgH) : 1;
+    $: renderScale = currentBaseScale * zoom;
     $: renderW = imgW * renderScale;
     $: renderH = imgH * renderScale;
 </script>
@@ -169,6 +173,7 @@
                 style="
                     width: {renderW}px;
                     height: {renderH}px;
+                    opacity: {ready ? 1 : 0};
                     transform: translate(-50%, -50%) translate({offsetX}px, {offsetY}px);
                 "
             />

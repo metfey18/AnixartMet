@@ -119,6 +119,7 @@ contextBridge.exposeInMainWorld('settings', {
 contextBridge.exposeInMainWorld('watchTogether', {
   getState: () => ipcRenderer.invoke('wt:getState'),
   getAddresses: () => ipcRenderer.invoke('wt:getAddresses'),
+  consumePendingInvite: () => ipcRenderer.invoke('wt:consumePendingInvite'),
   hostRoom: (options) => ipcRenderer.invoke('wt:hostRoom', options),
   joinRoom: (options) => ipcRenderer.invoke('wt:joinRoom', options),
   leaveRoom: () => ipcRenderer.invoke('wt:leaveRoom'),

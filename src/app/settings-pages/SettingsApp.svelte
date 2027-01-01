@@ -241,7 +241,7 @@
     <div class="bg-settings-card flex-column">
         <span class="bg-title">Размер интерфейса, боковой панели и релизов</span>
         <span class="bg-desc">
-            Масштаб применяется мгновенно без перезапуска. Можно настроить всё отдельно или выбрать готовый пресет.
+            «Общий масштаб» пропорционально масштабирует весь интерфейс (меню, вкладки, кнопки, настройки и плеер). «Размер релизов» подгоняет все карточки, постеры, снег, бейджи статусов, описания, коллекции и вкладки списков.
         </span>
         <div class="scale-presets flex-row">
             <button
@@ -297,7 +297,7 @@
 
         <label class="bg-slider-row flex-column">
             <span class="bg-slider-label">
-                Размер карточек релизов: <b>{curScales.releaseScale}%</b>
+                Размер релизов и карточек: <b>{curScales.releaseScale}%</b>
             </span>
             <input
                 type="range"

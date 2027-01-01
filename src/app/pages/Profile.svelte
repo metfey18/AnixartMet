@@ -212,8 +212,10 @@
     
     .profile {
         z-index: 1;
-        min-width: 930px;
+        width: 100%;
         max-width: 1200px;
+        box-sizing: border-box;
+        padding: 0 24px;
     }
 
     .cover-margin {

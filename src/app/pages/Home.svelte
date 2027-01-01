@@ -415,8 +415,8 @@
     }
 
     .tabs-config-btn {
-        width: 34px;
-        height: 34px;
+        width: calc(34px * (0.75 + 0.25 * var(--release-scale, 1)));
+        height: calc(34px * (0.75 + 0.25 * var(--release-scale, 1)));
         border-radius: 50%;
         flex-shrink: 0;
         display: flex;
@@ -475,15 +475,15 @@
 
     .releases-type-title {
         flex-shrink: 0;
-        height: 34px;
-        padding: 0 16px;
+        height: calc(34px * (0.75 + 0.25 * var(--release-scale, 1)));
+        padding: 0 calc(16px * (0.75 + 0.25 * var(--release-scale, 1)));
         border-radius: 999px;
         display: inline-flex;
         justify-content: center;
         align-items: center;
         color: var(--secondary-text-color);
         font-weight: 600;
-        font-size: 13.5px;
+        font-size: calc(13.5px * (0.75 + 0.25 * var(--release-scale, 1)));
         white-space: nowrap;
         letter-spacing: 0.01em;
         transition: color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
@@ -508,13 +508,13 @@
     }
 
     .random-home-btn {
-        height: 40px;
-        padding: 0 16px;
+        height: calc(40px * (0.75 + 0.25 * var(--release-scale, 1)));
+        padding: 0 calc(16px * (0.75 + 0.25 * var(--release-scale, 1)));
         border-radius: 999px;
         background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.18), rgba(168, 85, 247, 0.16));
         border: 1px solid rgba(var(--accent-rgb), 0.34);
         color: var(--main-text-color);
-        font-size: 13px;
+        font-size: calc(13px * (0.75 + 0.25 * var(--release-scale, 1)));
         font-weight: 700;
         white-space: nowrap;
         flex-shrink: 0;

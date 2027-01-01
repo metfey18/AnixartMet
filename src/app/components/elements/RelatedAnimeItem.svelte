@@ -24,48 +24,53 @@
 
 <style>
     .related-anime-item {
+        --poster-scale: calc(0.55 + 0.45 * var(--release-scale, 1));
         display: flex;
         flex-direction: row;
-        margin-bottom: 10px;
+        margin-bottom: calc(10px * var(--poster-scale));
     }
 
     .related-anime-item-title {
-        font-size: 16px;
+        font-size: calc(16px * var(--poster-scale));
         font-weight: bold;
         color: var(--main-text-color);
-        margin-bottom: 5px;
+        margin-bottom: calc(5px * var(--poster-scale));
         cursor: pointer;
         display: flex;
         flex-direction: row;
         align-items: center;
+        text-align: left;
     }
 
     .related-anime-item-type {
         display: flex;
-        font-size: 14px;
+        font-size: calc(14px * var(--poster-scale));
         color: var(--main-text-color);
         font-weight: bold;
-        margin-bottom: 10px;
+        margin-bottom: calc(10px * var(--poster-scale));
         background-color: var(--alt-background-color);
-        border-radius: 6px;
+        border-radius: calc(6px * var(--poster-scale));
         justify-content: center;
-        width: 80px;
-        height: 27px;
+        min-width: calc(80px * var(--poster-scale));
+        padding: 0 calc(8px * var(--poster-scale));
+        height: calc(27px * var(--poster-scale));
         align-items: center;
+        width: fit-content;
     }
 
     .related-anime-item-info {
         display: flex;
         flex-direction: column;
-        margin-left: 17px;
+        margin-left: calc(17px * var(--poster-scale));
+        min-width: 0;
     }
 
     .related-anime-item-date {
         display: flex;
-        font-size: 14px;
+        font-size: calc(14px * var(--poster-scale));
         color: var(--secondary-text-color);
         font-weight: bold;
-        margin-bottom: 5px;
+        margin-bottom: calc(5px * var(--poster-scale));
         align-items: center;
     }
 </style>

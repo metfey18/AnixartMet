@@ -62,6 +62,12 @@
 
     $: nCount = $notificationCount;
     $: wtActive = $watchTogetherStore.active;
+    $: wtPendingInvite = $watchTogetherStore.pendingInvite;
+
+    let deepLinkModalShowed = false;
+    $: if (wtPendingInvite && !wtActive) {
+        deepLinkModalShowed = true;
+    }
 
     const user_token = localStorageWritable("user_token", null);
     user_token.subscribe((value) => (utoken = JSON.parse(value)));
@@ -206,6 +212,13 @@
     </div>
 </div>
 
+{#if deepLinkModalShowed}
+    <WatchTogetherModal
+        showed={deepLinkModalShowed}
+        on:closeModal={() => (deepLinkModalShowed = false)}
+    />
+{/if}
+
 <style>
     .left-menu {
         display: flex;
@@ -251,10 +264,10 @@
 
     .wt-live-dot {
         position: absolute;
-        top: 8px;
-        right: 14px;
-        width: 8px;
-        height: 8px;
+        top: calc(8px * var(--sidebar-scale, 1));
+        right: calc(14px * var(--sidebar-scale, 1));
+        width: calc(8px * var(--sidebar-scale, 1));
+        height: calc(8px * var(--sidebar-scale, 1));
         border-radius: 50%;
         background: #2ecc71;
         box-shadow: 0 0 8px rgba(46, 204, 113, 0.85);

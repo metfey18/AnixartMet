@@ -174,6 +174,60 @@ discordRpcClient.on('ready', () => {
 
 const isFirstInstance = app.requestSingleInstanceLock();
 
+let pendingWtInvite = null;
+
+function parseWtDeepLink(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^anixartmet:\/\//i.test(trimmed)) return null;
+  try {
+    const u = new URL(trimmed);
+    const rawAddr = (u.searchParams.get('addr') || u.searchParams.get('url') || '').trim();
+    const rawCode = (u.searchParams.get('code') || u.hash.replace(/^#/, '') || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,8}$/.test(rawCode)) return null;
+    if (!rawAddr || rawAddr.length > 256 || /[\s\u0000-\u001f]/.test(rawAddr)) return null;
+    let address = '';
+    if (/^(https?|wss?):\/\//i.test(rawAddr)) {
+      const parsed = new URL(rawAddr);
+      if (!parsed.hostname) return null;
+      address = parsed.href.replace(/#.*$/, '');
+    } else if (/^[a-z0-9.-]+(:\d{2,5})?$/i.test(rawAddr)) {
+      address = rawAddr;
+    }
+    if (!address) return null;
+    return { address, roomCode: rawCode };
+  } catch {
+    return null;
+  }
+}
+
+function handleWtDeepLinkArg(argvOrUrl) {
+  const candidates = Array.isArray(argvOrUrl) ? argvOrUrl : [argvOrUrl];
+  for (const item of candidates) {
+    const parsed = parseWtDeepLink(item);
+    if (!parsed) continue;
+    pendingWtInvite = parsed;
+    const contents = mainWindow?.webContents;
+    if (contents && !contents.isDestroyed() && !contents.isLoading()) {
+      contents.send('wt:event', { type: 'invite', payload: parsed });
+    }
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+    return true;
+  }
+  return false;
+}
+
+try {
+  if (process.defaultApp && process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient('anixartmet', process.execPath, [path.resolve(process.argv[1])]);
+  } else {
+    app.setAsDefaultProtocolClient('anixartmet');
+  }
+} catch {}
+
 let customProtocolsRegistered = false;
 function registerCustomProtocols() {
   if (customProtocolsRegistered) return;
@@ -225,11 +279,17 @@ function registerCustomProtocols() {
 if (!isFirstInstance) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  handleWtDeepLinkArg(process.argv);
+  app.on('second-instance', (_event, commandLine) => {
+    handleWtDeepLinkArg(commandLine);
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
+  });
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    handleWtDeepLinkArg(url);
   });
 }
 
@@ -1354,6 +1414,12 @@ function traceMoeErrorMessage(status, fallback) {
   if (status >= 500) return `Сервер trace.moe временно недоступен (HTTP ${status}).`;
   return fallback || 'Не удалось выполнить поиск по скриншоту.';
 }
+
+handle("wt:consumePendingInvite", () => {
+  const invite = pendingWtInvite;
+  pendingWtInvite = null;
+  return invite;
+});
 
 handle("screenshotSearch:pickFile", async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {

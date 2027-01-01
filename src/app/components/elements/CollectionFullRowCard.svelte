@@ -26,48 +26,61 @@
 
 <style>
     collection-full-row-card {
-        margin: 20px;
+        margin: calc(16px * var(--release-scale, 1)) 20px;
     }
 
     collection-full-row-card:hover {
         cursor: pointer;
     }
 
+    .full-row-collection-poster {
+        flex-shrink: 0;
+    }
+
     .full-row-collection-poster img{
-        width: 400px;
-        height: 224px;
+        width: calc(400px * var(--release-scale, 1));
+        max-width: 48vw;
+        aspect-ratio: 400 / 224;
+        height: auto;
         object-fit: cover;
-        border-radius: 15px;
+        border-radius: calc(15px * var(--release-scale, 1));
     }
 
     .collection-info {
-        margin-left: 20px;
+        margin-left: calc(20px * var(--release-scale, 1));
+        flex: 1;
+        min-width: 0;
     }
 
     .collection-title {
-        margin-top: 5px;
-        font-size: var(--anime-full-row-title-size);
+        margin-top: calc(5px * var(--release-scale, 1));
+        font-size: calc(var(--anime-full-row-title-size) * (0.45 + 0.55 * var(--release-scale, 1)));
         font-weight: var(--anime-full-row-title-weight);
         color: var(--main-text-color);
     }
 
     .collection-counts {
-        margin-top: 10px;
+        margin-top: calc(10px * var(--release-scale, 1));
         align-items: center;
     }
 
     .collection-counts span {
-        margin-left: 5px;
-        font-size: var(--anime-full-row-epCount-size);
+        margin-left: calc(5px * var(--release-scale, 1));
+        font-size: calc(var(--anime-full-row-epCount-size) * (0.55 + 0.45 * var(--release-scale, 1)));
         font-weight: var(--anime-full-row-epCount-weight);
         color: var(--secondary-text-color);
     }
 
     .collection-description {
-        font-size: var(--anime-full-row-description-size);
+        font-size: calc(var(--anime-full-row-description-size) * (0.55 + 0.45 * var(--release-scale, 1)));
         color: var(--third-text-color);
         line-height: var(--anime-full-row-description-line-height);
         font-weight: var(--anime-full-row-description-weight);
-        margin-top: 10px;
+        margin-top: calc(10px * var(--release-scale, 1));
+        display: -webkit-box;
+        -webkit-line-clamp: var(--release-desc-lines, 6);
+        line-clamp: var(--release-desc-lines, 6);
+        -webkit-box-orient: vertical;
+        overflow: hidden;
     }
 </style>

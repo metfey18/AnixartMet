@@ -56,7 +56,7 @@
         left: calc(-12px * var(--sidebar-scale, 1));
         top: calc(10px * var(--sidebar-scale, 1));
         bottom: calc(10px * var(--sidebar-scale, 1));
-        width: 3.5px;
+        width: calc(3.5px * var(--sidebar-scale, 1));
         border-radius: 0 4px 4px 0;
         background: var(--accent-color, var(--accent-color));
         box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.7);

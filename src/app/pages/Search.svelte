@@ -1204,9 +1204,9 @@
     }
 
     .libria-card {
-        gap: 16px;
-        padding: 12px;
-        border-radius: 16px;
+        gap: calc(16px * (0.65 + 0.35 * var(--release-scale, 1)));
+        padding: calc(12px * (0.65 + 0.35 * var(--release-scale, 1)));
+        border-radius: calc(16px * (0.65 + 0.35 * var(--release-scale, 1)));
         background: var(--alt-background-color);
         border: 1px solid rgba(255, 255, 255, 0.08);
         align-items: stretch;
@@ -1219,9 +1219,9 @@
     }
 
     .libria-poster {
-        width: 112px;
-        height: 160px;
-        border-radius: 12px;
+        width: calc(112px * var(--release-scale, 1));
+        height: calc(160px * var(--release-scale, 1));
+        border-radius: calc(12px * var(--release-scale, 1));
         object-fit: cover;
         flex-shrink: 0;
         background: var(--skeleton-background-color);
@@ -1240,7 +1240,7 @@
     }
 
     .libria-title {
-        font-size: 17px;
+        font-size: calc(17px * (0.55 + 0.45 * var(--release-scale, 1)));
         font-weight: 700;
         color: var(--main-text-color);
     }
@@ -1251,19 +1251,19 @@
         background: rgba(16, 185, 129, 0.18);
         border: 1px solid rgba(16, 185, 129, 0.45);
         color: #6ee7b7;
-        font-size: 11px;
+        font-size: calc(11px * (0.7 + 0.3 * var(--release-scale, 1)));
         font-weight: 800;
         letter-spacing: 0.03em;
     }
 
     .libria-meta {
-        font-size: 12.5px;
+        font-size: calc(12.5px * (0.65 + 0.35 * var(--release-scale, 1)));
         color: var(--secondary-text-color);
     }
 
     .libria-desc {
         margin: 0;
-        font-size: 13px;
+        font-size: calc(13px * (0.65 + 0.35 * var(--release-scale, 1)));
         color: var(--third-text-color);
         line-height: 1.45;
     }
@@ -1276,12 +1276,12 @@
     }
 
     .libria-btn {
-        height: 34px;
-        padding: 0 14px;
+        height: calc(34px * (0.7 + 0.3 * var(--release-scale, 1)));
+        padding: 0 calc(14px * (0.7 + 0.3 * var(--release-scale, 1)));
         border-radius: 99px;
         background: var(--select-button-color);
         color: var(--main-text-color);
-        font-size: 12.5px;
+        font-size: calc(12.5px * (0.7 + 0.3 * var(--release-scale, 1)));
         font-weight: 700;
     }
 
@@ -1415,9 +1415,9 @@
     }
 
     .shot-thumb {
-        width: 184px;
-        height: 108px;
-        border-radius: 10px;
+        width: calc(184px * var(--release-scale, 1));
+        height: calc(108px * var(--release-scale, 1));
+        border-radius: calc(10px * var(--release-scale, 1));
         object-fit: cover;
         flex-shrink: 0;
         background: rgba(255, 255, 255, 0.05);

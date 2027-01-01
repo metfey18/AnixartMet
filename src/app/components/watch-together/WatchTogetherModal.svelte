@@ -18,8 +18,10 @@
         voteWatchTogetherSuggestion,
         removeWatchTogetherSuggestion,
         setWatchTogetherMediaStatus,
+        clearPendingWatchTogetherInvite,
     } from "../stores/watchTogetherStore.js";
     import { resolveRoomMedia } from "../../watchTogetherMedia.js";
+    import { parseWtInvite, buildWtDeepLink } from "../../wtInvite.js";
 
     export let showed = true;
 
@@ -58,8 +60,20 @@
     let showRandomModal = false;
     let autoStartTunnel = false;
     let tunnelBusy = false;
+    let detectedClipboardInvite = null;
+    let inviteBannerText = "";
 
     $: wt = $watchTogetherStore;
+    $: if (wt?.pendingInvite && !wt.active) {
+        const inv = wt.pendingInvite;
+        tab = "join";
+        joinAddress = inv.address;
+        joinCode = inv.roomCode;
+        inviteBannerText = `Приглашение из ссылки готово (#${inv.roomCode}) — нажмите «Подключиться к комнате».`;
+        detectedClipboardInvite = null;
+        localError = null;
+        clearPendingWatchTogetherInvite();
+    }
     $: effectiveSelfFrame = $selectedAvatarFrame || "none";
     $: effectiveSelfAvatar = selfAvatar || window.anixSession?.avatar || "";
     $: sortedSuggestions = [...(wt.suggestions || [])].sort(
@@ -154,15 +168,61 @@
     }
 
     function onAddressInput() {
-        const val = joinAddress.trim();
-        const hashIdx = val.lastIndexOf("#");
-        if (hashIdx > 0 && hashIdx < val.length - 1) {
-            const addrPart = val.slice(0, hashIdx).trim();
-            const codePart = val.slice(hashIdx + 1).trim().toUpperCase();
-            if (addrPart && /^[A-Z0-9]{4,8}$/.test(codePart)) {
-                joinAddress = addrPart;
-                joinCode = codePart;
+        const parsed = parseWtInvite(joinAddress);
+        if (parsed) {
+            joinAddress = parsed.address;
+            joinCode = parsed.roomCode;
+            detectedClipboardInvite = null;
+            inviteBannerText = `Распознано приглашение (#${parsed.roomCode}).`;
+            localError = null;
+        }
+    }
+
+    async function checkClipboardForInvite() {
+        if (wt.active || !navigator.clipboard?.readText) return;
+        try {
+            const text = await navigator.clipboard.readText();
+            const parsed = parseWtInvite(text);
+            if (!parsed) {
+                detectedClipboardInvite = null;
+                return;
             }
+            if (parsed.address === joinAddress.trim() && parsed.roomCode === joinCode.trim().toUpperCase()) {
+                detectedClipboardInvite = null;
+                return;
+            }
+            detectedClipboardInvite = parsed;
+        } catch {
+            detectedClipboardInvite = null;
+        }
+    }
+
+    function applyInvite(parsed, label = "Приглашение подставлено") {
+        if (!parsed) return;
+        tab = "join";
+        joinAddress = parsed.address;
+        joinCode = parsed.roomCode;
+        detectedClipboardInvite = null;
+        inviteBannerText = `${label} (#${parsed.roomCode}) — нажмите «Подключиться к комнате».`;
+        localError = null;
+    }
+
+    async function onPasteInviteFromClipboard() {
+        localError = null;
+        if (!navigator.clipboard?.readText) {
+            localError = "Буфер обмена недоступен — вставьте ссылку вручную в поле «Адрес хоста».";
+            return;
+        }
+        try {
+            const text = await navigator.clipboard.readText();
+            const parsed = parseWtInvite(text);
+            if (!parsed) {
+                localError = "В буфере обмена не найдено приглашение (нужен формат https://...#КОД, IP:PORT#КОД или anixartmet://...).";
+                return;
+            }
+            applyInvite(parsed, "Приглашение из буфера");
+        } catch {
+            localError = "Не удалось прочитать буфер обмена — вставьте ссылку вручную.";
         }
     }
 
@@ -185,6 +245,14 @@
 
     function getTunnelInvite() {
         return wt.tunnel?.url ? `${wt.tunnel.url}#${wt.roomCode}` : "";
+    }
+
+    function getTunnelDeepLink() {
+        return wt.tunnel?.url ? buildWtDeepLink(wt.tunnel.url, wt.roomCode) : "";
+    }
+
+    function getDeepLinkInvite(addr) {
+        return buildWtDeepLink(`${addr}:${wt.port}`, wt.roomCode);
     }
 
     async function onStartTunnel() {
@@ -434,6 +502,9 @@
         } catch {
             detectedAddresses = [];
         }
+        if (!wt.active) {
+            checkClipboardForInvite();
+        }
     });
 
     onDestroy(() => {
@@ -516,12 +587,22 @@
                                             <span class="wt-addr-val wt-tunnel-ok">{wt.tunnel.url}</span>
                                             <span class="wt-addr-label">Без VPN · закроется сам</span>
                                         </div>
-                                        <button
-                                            class="wt-mini-btn wt-add-btn"
-                                            onclick={() => copyValue(getTunnelInvite(), "tunnel")}
-                                        >
-                                            {copiedText === "tunnel" ? "✓" : "Инвайт"}
-                                        </button>
+                                        <div class="wt-btn-group flex-row">
+                                            <button
+                                                class="wt-mini-btn wt-add-btn"
+                                                title="Скопировать строку (https://...#КОД)"
+                                                onclick={() => copyValue(getTunnelInvite(), "tunnel")}
+                                            >
+                                                {copiedText === "tunnel" ? "✓" : "Инвайт"}
+                                            </button>
+                                            <button
+                                                class="wt-mini-btn"
+                                                title="Скопировать кликабельную ссылку anixartmet:// (откроет приложение сразу)"
+                                                onclick={() => copyValue(getTunnelDeepLink(), "tunnel-link")}
+                                            >
+                                                {copiedText === "tunnel-link" ? "✓" : "Ссылка"}
+                                            </button>
+                                        </div>
                                     </div>
                                     <button class="wt-mini-btn" disabled={tunnelBusy} onclick={onStopTunnel}>
                                         Выключить сервер
@@ -559,14 +640,24 @@
                                                 <span class="wt-addr-val">{addr.address}:{wt.port}</span>
                                                 <span class="wt-addr-label">{addr.label}</span>
                                             </div>
-                                            <button
-                                                class="wt-mini-btn"
-                                                title="Скопировать приглашение (IP:PORT#КОД)"
-                                                onclick={() =>
-                                                    copyValue(getInviteString(addr.address), addr.address)}
-                                            >
-                                                {copiedText === addr.address ? "✓" : "Инвайт"}
-                                            </button>
+                                            <div class="wt-btn-group flex-row">
+                                                <button
+                                                    class="wt-mini-btn"
+                                                    title="Скопировать приглашение (IP:PORT#КОД)"
+                                                    onclick={() =>
+                                                        copyValue(getInviteString(addr.address), addr.address)}
+                                                >
+                                                    {copiedText === addr.address ? "✓" : "Инвайт"}
+                                                </button>
+                                                <button
+                                                    class="wt-mini-btn"
+                                                    title="Скопировать ссылку anixartmet://"
+                                                    onclick={() =>
+                                                        copyValue(getDeepLinkInvite(addr.address), `lnk-${addr.address}`)}
+                                                >
+                                                    {copiedText === `lnk-${addr.address}` ? "✓" : "Ссылка"}
+                                                </button>
+                                            </div>
                                         </div>
                                     {/each}
                                 {:else}
@@ -850,7 +941,7 @@
                         {:else}
                             <div class="wt-suggest-panel flex-column">
                                 <span class="wt-hint">
-                                    Отправьте другу строку приглашения (<b>IP:PORT#КОД</b>) — при вставке в поле адреса код подставится сам.
+                                    Нажмите <b>«Инвайт»</b> (строка для вставки) или <b>«Ссылка»</b> (<code>anixartmet://</code> — сразу откроет комнату у друга с установленным AnixartMet).
                                 </span>
                                 <div class="wt-suggest-list flex-column">
                                     {#if !window.anixSession}
@@ -865,6 +956,7 @@
                                             {@const inRoom = Boolean(roomPeer)}
                                             {@const primaryAddr = (wt.addresses?.length ? wt.addresses : detectedAddresses)[0]?.address}
                                             {@const friendInvite = wt.tunnel?.url ? getTunnelInvite() : (primaryAddr ? getInviteString(primaryAddr) : "")}
+                                            {@const friendDeepLink = wt.tunnel?.url ? getTunnelDeepLink() : (primaryAddr ? getDeepLinkInvite(primaryAddr) : "")}
                                             <div class="wt-suggest-card wt-friend-card flex-row">
                                                 <div class="wt-av-wrap wt-av-40">
                                                     {#if friend.avatar}
@@ -894,13 +986,23 @@
                                                 {#if inRoom}
                                                     <span class="wt-in-room-badge">В комнате</span>
                                                 {:else if wt.mode === "host" && friendInvite}
-                                                    <button
-                                                        type="button"
-                                                        class="wt-mini-btn wt-add-btn"
-                                                        onclick={() => copyValue(friendInvite, `fr-${friend.id}`)}
-                                                    >
-                                                        {copiedText === `fr-${friend.id}` ? "Скопировано!" : "Пригласить"}
-                                                    </button>
+                                                    <div class="wt-btn-group flex-row">
+                                                        <button
+                                                            type="button"
+                                                            class="wt-mini-btn wt-add-btn"
+                                                            onclick={() => copyValue(friendInvite, `fr-${friend.id}`)}
+                                                        >
+                                                            {copiedText === `fr-${friend.id}` ? "✓" : "Инвайт"}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            class="wt-mini-btn"
+                                                            title="Скопировать ссылку anixartmet://"
+                                                            onclick={() => copyValue(friendDeepLink, `frl-${friend.id}`)}
+                                                        >
+                                                            {copiedText === `frl-${friend.id}` ? "✓" : "Ссылка"}
+                                                        </button>
+                                                    </div>
                                                 {/if}
                                             </div>
                                         {/each}
@@ -960,6 +1062,7 @@
                             onclick={() => {
                                 tab = "join";
                                 localError = null;
+                                checkClipboardForInvite();
                             }}
                         >
                             Войти в комнату
@@ -1015,16 +1118,48 @@
                             {busy ? "Запуск сервера..." : "Создать комнату"}
                         </button>
                     {:else}
+                        {#if inviteBannerText}
+                            <div class="wt-invite-banner flex-row">
+                                <span>{inviteBannerText}</span>
+                                <button type="button" class="wt-mini-btn" onclick={() => (inviteBannerText = "")}>×</button>
+                            </div>
+                        {:else if detectedClipboardInvite}
+                            <div class="wt-invite-banner flex-row">
+                                <span class="wt-invite-banner-text">
+                                    В буфере найдено приглашение: <b>{detectedClipboardInvite.address}</b> #{detectedClipboardInvite.roomCode}
+                                </span>
+                                <button
+                                    type="button"
+                                    class="wt-mini-btn wt-add-btn"
+                                    onclick={() => applyInvite(detectedClipboardInvite, "Подставлено из буфера")}
+                                >
+                                    Подставить
+                                </button>
+                            </div>
+                        {/if}
+
                         <div class="wt-field flex-column">
-                            <label class="wt-label" for="wt-addr">Адрес хоста</label>
+                            <div class="wt-field-head flex-row">
+                                <label class="wt-label" for="wt-addr">Адрес хоста или ссылка временного сервера</label>
+                                <button
+                                    type="button"
+                                    class="wt-mini-btn wt-paste-btn"
+                                    onclick={onPasteInviteFromClipboard}
+                                >
+                                    Вставить из буфера
+                                </button>
+                            </div>
                             <input
                                 id="wt-addr"
                                 class="wt-input"
                                 type="text"
-                                placeholder="26.12.34.56:48123 или IP:PORT#КОД"
+                                placeholder="https://xxxx.trycloudflare.com#КОД, IP:PORT#КОД или anixartmet://..."
                                 bind:value={joinAddress}
                                 oninput={onAddressInput}
                             />
+                            <span class="wt-hint">
+                                Вставьте всю строку целиком (включая <b>#КОД</b>) — адрес и код комнаты разделятся автоматически.
+                            </span>
                         </div>
                         <div class="wt-field flex-column">
                             <label class="wt-label" for="wt-code">Код комнаты</label>
@@ -2002,5 +2137,41 @@
     .wt-tunnel-check input {
         margin-top: 3px;
         accent-color: var(--accent-color);
+    }
+
+    .wt-btn-group {
+        gap: 6px;
+        align-items: center;
+        flex-shrink: 0;
+    }
+
+    .wt-field-head {
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .wt-paste-btn {
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .wt-invite-banner {
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 12px;
+        background: rgba(var(--accent-rgb), 0.14);
+        border: 1px solid rgba(var(--accent-rgb), 0.34);
+        font-size: 12.5px;
+        color: #f4f2f8;
+    }
+
+    .wt-invite-banner-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 </style>
