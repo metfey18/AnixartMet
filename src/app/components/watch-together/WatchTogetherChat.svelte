@@ -298,7 +298,7 @@
         width: 336px;
         z-index: 25;
         background: linear-gradient(180deg, rgba(18, 17, 25, 0.9), rgba(11, 11, 16, 0.92));
-        backdrop-filter: blur(18px);
+        backdrop-filter: blur(6px);
         border: 1px solid rgba(255, 255, 255, 0.12);
         border-radius: 16px;
         padding: 13px;

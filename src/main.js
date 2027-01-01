@@ -45,6 +45,7 @@ const { WatchTogetherService, getLocalAddresses } = require('./watchTogether');
 const { MobileSyncServer, DEFAULT_MOBILE_PORT } = require('./mobileSync');
 const { TunnelManager } = require('./tunnelManager');
 const githubUpdater = require('./githubUpdater');
+const listImport = require('./listImport');
 /**
  * @type {BrowserWindow}
  */
@@ -80,6 +81,11 @@ const DefaultSettings = {
   EnableRPC: false,
   EnableDevTools: false
 };
+
+// Force discrete GPU (RTX/Radeon) on hybrid Optimus laptops so Chromium doesn't stall on iGPU
+if (process.platform === 'win32') {
+  app.commandLine.appendSwitch('force_high_performance_gpu');
+}
 
 // Linux WebGPU/ANGLE can be unstable with only `enable-unsafe-webgpu`,
 // especially on AMDGPU. Prefer the Vulkan ANGLE path explicitly.
@@ -823,14 +829,15 @@ function normalizeAnimeTitle(value) {
   return String(value || '')
     .toLowerCase()
     .replace(/ё/g, 'е')
+    .replace(/\b(сезон|season|tv|часть|part)\b/gi, ' ')
     .replace(/[^a-zа-я0-9]+/gi, ' ')
     .trim();
 }
 
-async function fetchJsonSafe(url, timeoutMs = 4500) {
+async function fetchJsonSafe(url, timeoutMs = 6500) {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(timeoutMs),
-    headers: { 'User-Agent': 'AnixartMet/1.0.5' },
+    headers: { 'User-Agent': 'AnixartMet/1.2.9' },
   });
   if (!res.ok) return null;
   return await res.json();
@@ -852,7 +859,9 @@ handle("player:getSkipTimes", async ({ releaseId, titleRu, titleOriginal, year, 
 
     const cacheKey = libriaId ? `lib:${libriaId}` : `rel:${releaseId || normalizeAnimeTitle(titleRu || titleOriginal)}`;
     let cached = skipTimesCache.get(cacheKey);
-    if (!cached || Date.now() - cached.ts > 60 * 60 * 1000) {
+    const cacheTtl = cached?.episodes ? 60 * 60 * 1000 : 5 * 60 * 1000;
+    if (!cached || Date.now() - cached.ts > cacheTtl) {
+      let hadNetworkError = false;
       if (!libriaId) {
         const candidates = [titleRu, titleOriginal].filter((t) => typeof t === 'string' && t.trim().length >= 2);
         const wantRu = normalizeAnimeTitle(titleRu);
@@ -860,10 +869,16 @@ handle("player:getSkipTimes", async ({ releaseId, titleRu, titleOriginal, year, 
         const wantYear = year ? Number(year) : null;
 
         for (const q of candidates) {
-          const searchRes = await fetchJsonSafe(
-            `https://aniliberty.top/api/v1/anime/catalog/releases?f[search]=${encodeURIComponent(q.trim())}&limit=5`,
-            4000
-          ).catch(() => null);
+          let searchRes = null;
+          try {
+            searchRes = await fetchJsonSafe(
+              `https://aniliberty.top/api/v1/anime/catalog/releases?f[search]=${encodeURIComponent(q.trim())}&limit=8`,
+              6500
+            );
+          } catch {
+            hadNetworkError = true;
+            continue;
+          }
           const list = Array.isArray(searchRes?.data) ? searchRes.data : [];
           if (!list.length) continue;
 
@@ -882,12 +897,20 @@ handle("player:getSkipTimes", async ({ releaseId, titleRu, titleOriginal, year, 
       }
 
       if (!libriaId) {
-        skipTimesCache.set(cacheKey, { ts: Date.now(), episodes: null });
+        if (!hadNetworkError) {
+          skipTimesCache.set(cacheKey, { ts: Date.now(), episodes: null });
+        }
         return null;
       }
 
-      const relRes = await fetchJsonSafe(`https://aniliberty.top/api/v1/anime/releases/${libriaId}`, 4500).catch(() => null);
+      let relRes = null;
+      try {
+        relRes = await fetchJsonSafe(`https://aniliberty.top/api/v1/anime/releases/${libriaId}`, 6500);
+      } catch {
+        return null; // Never cache temporary network failure
+      }
       const episodes = Array.isArray(relRes?.episodes) ? relRes.episodes : null;
+      if (!episodes) return null;
       cached = { ts: Date.now(), episodes };
       skipTimesCache.set(cacheKey, cached);
       if (skipTimesCache.size > 150) {
@@ -1215,3 +1238,41 @@ handle("updater:downloadAndInstall", (downloadUrl) =>
   })
 );
 handle("updater:openReleases", () => githubUpdater.openReleasesPage());
+
+// External anime list import (Shikimori / MyAnimeList / AniList / AnimeLib / MangaLib / AnimeGO)
+handle("listImport:fetchProfile", async (source, input) => {
+  try {
+    const res = await listImport.fetchProfileList(source, input);
+    return { ok: true, ...res };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Не удалось загрузить список" };
+  }
+});
+
+handle("listImport:pickFile", async (defaultStatus) => {
+  try {
+    const res = await listImport.pickAndReadImportFile(mainWindow, Number(defaultStatus) || 3);
+    if (res?.canceled) return { canceled: true };
+    return { ok: true, ...res };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Не удалось прочитать файл" };
+  }
+});
+
+handle("listImport:parseText", (rawText, defaultStatus) => {
+  try {
+    const res = listImport.parseImportContent(rawText, 'pasted.txt', Number(defaultStatus) || 3);
+    return { ok: true, ...res };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Не удалось распознать список" };
+  }
+});
+
+handle("listImport:saveReport", async (lines) => {
+  try {
+    const res = await listImport.saveUnmatchedReport(mainWindow, lines);
+    return { ok: true, ...res };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Не удалось сохранить файл" };
+  }
+});

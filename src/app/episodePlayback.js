@@ -1,5 +1,10 @@
 import utils from "./utils";
 
+const PLAYBACK_CACHE_TTL_MS = 10 * 60 * 1000;
+const PLAYBACK_CACHE_MAX = 48;
+const playbackCache = new Map(); // key -> { expiresAt, links }
+const playbackInflight = new Map(); // key -> Promise
+
 export function getStreamFormat({ src, type }) {
     const mime = type?.split(";")[0].trim().toLowerCase();
     if (mime === "hls" || mime?.endsWith("mpegurl")) return "hls";
@@ -11,22 +16,67 @@ export function getStreamFormat({ src, type }) {
     return "unknown";
 }
 
+function resolveRawLinks(url, sourceName, signal) {
+    const key = `${sourceName}|${url}`;
+    const now = Date.now();
+    const cached = playbackCache.get(key);
+    if (cached && cached.expiresAt > now) {
+        return Promise.resolve(cached.links);
+    }
+    if (cached) playbackCache.delete(key);
+
+    if (playbackInflight.has(key)) {
+        return playbackInflight.get(key);
+    }
+
+    let promise;
+    switch (sourceName) {
+        case "Kodik":
+            promise = window.mediaParser.kodik(url);
+            break;
+        case "Liberty":
+        case "Libria":
+            promise = utils.fallback(() => window.mediaParser.libria(url), 2, signal);
+            break;
+        case "Sibnet":
+            promise = window.mediaParser.sibnet(url);
+            break;
+        default:
+            return Promise.resolve(null);
+    }
+
+    const tracked = Promise.resolve(promise)
+        .then((links) => {
+            if (links && typeof links === "object" && Object.keys(links).length > 0) {
+                if (playbackCache.size >= PLAYBACK_CACHE_MAX) {
+                    playbackCache.delete(playbackCache.keys().next().value);
+                }
+                playbackCache.set(key, { expiresAt: Date.now() + PLAYBACK_CACHE_TTL_MS, links });
+            }
+            return links;
+        })
+        .finally(() => {
+            playbackInflight.delete(key);
+        });
+
+    playbackInflight.set(key, tracked);
+    return tracked;
+}
+
+export function prefetchEpisodePlayback(url, sourceName, directQualities = null) {
+    if (directQualities || !url || !sourceName) return;
+    const key = `${sourceName}|${url}`;
+    const cached = playbackCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return;
+    if (playbackInflight.has(key)) return;
+    resolveRawLinks(url, sourceName, undefined).catch(() => {});
+}
+
 export async function getEpisodePlayback(url, sourceName, preferredQuality, signal, directQualities = null) {
     signal?.throwIfAborted();
     let links = directQualities && typeof directQualities === "object" ? directQualities : null;
     if (!links) {
-        switch (sourceName) {
-            case "Kodik":
-                links = await window.mediaParser.kodik(url);
-                break;
-            case "Liberty":
-            case "Libria":
-                links = await utils.fallback(() => window.mediaParser.libria(url), 3, signal);
-                break;
-            case "Sibnet":
-                links = await window.mediaParser.sibnet(url);
-                break;
-        }
+        links = await resolveRawLinks(url, sourceName, signal);
     }
     signal?.throwIfAborted();
 

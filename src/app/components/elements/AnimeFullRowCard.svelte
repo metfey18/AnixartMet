@@ -70,7 +70,6 @@
 
     anime-full-row-card:hover :global(.poster-snow-cap) {
         transform: translateY(-3px) scale(1.045);
-        filter: drop-shadow(0 4px 10px rgba(195, 230, 255, 0.85));
     }
 
     anime-full-row-card:hover .anime-item-title {

@@ -25,7 +25,7 @@
     } from "../components/stores/watchTogetherStore.js";
     import { resolveRoomMedia } from "../watchTogetherMedia.js";
     import { onMount, onDestroy, tick } from "svelte";
-    import { getEpisodePlayback, getStreamFormat } from "../episodePlayback.js";
+    import { getEpisodePlayback, getStreamFormat, prefetchEpisodePlayback } from "../episodePlayback.js";
     import {
         isSavePositionEnabled,
         savePlaybackPosition,
@@ -69,6 +69,7 @@
 
     let currentTime,
         durationTime,
+        durationSeconds = 0,
         upscaleSettings,
         playerSettings,
         playingSettings,
@@ -89,6 +90,7 @@
 
     let ambilightTimer = null;
     let ambilightSeeded = false;
+    let prefetchNextTimer = null;
     let audioCtx = null;
     let audioSource = null;
     let audioGain = null;
@@ -194,6 +196,7 @@
             !video ||
             isPaused ||
             isPip ||
+            document.body.classList.contains("perf-mode") ||
             !(playerSettings?.ambilight ?? true) ||
             video.readyState < 2
         ) {
@@ -202,18 +205,18 @@
         const ctx = ambilightCanvas.getContext("2d", { alpha: false });
         if (!ctx) return;
         ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
+        ctx.imageSmoothingQuality = "medium";
         try {
             if (!ambilightSeeded) {
                 ctx.globalAlpha = 1;
                 ctx.fillStyle = "#000";
                 ctx.fillRect(0, 0, ambilightCanvas.width, ambilightCanvas.height);
-                ctx.globalAlpha = 0.5;
+                ctx.globalAlpha = 0.55;
                 ctx.drawImage(video, 0, 0, ambilightCanvas.width, ambilightCanvas.height);
                 ambilightSeeded = true;
             } else {
-                // Soft temporal cross-fade so camera cuts blend smoothly without harsh flashes
-                ctx.globalAlpha = 0.14;
+                // Soft temporal cross-fade at 8fps (smooth + minimal laptop GPU load)
+                ctx.globalAlpha = 0.24;
                 ctx.drawImage(video, 0, 0, ambilightCanvas.width, ambilightCanvas.height);
             }
             ctx.globalAlpha = 1;
@@ -894,7 +897,17 @@
                     .then((HlsClass) => {
                         if (session.signal.aborted) return;
                         if (HlsClass?.isSupported()) {
-                            hls = new HlsClass();
+                            hls = new HlsClass({
+                                enableWorker: true,
+                                lowLatencyMode: false,
+                                startFragPrefetch: true,
+                                maxBufferLength: 30,
+                                maxMaxBufferLength: 60,
+                                backBufferLength: 20,
+                                fragLoadingTimeOut: 12000,
+                                manifestLoadingTimeOut: 10000,
+                                levelLoadingTimeOut: 10000,
+                            });
                             hls.on(HlsClass.Events.ERROR, (_, error) => {
                                 if (!error.fatal) return;
                                 const manifestError = error.details?.startsWith("manifest") ||
@@ -1017,6 +1030,16 @@
         const sourceId = source?.id ?? episode.source_id;
         syncEpisodeToAnixart(release, sourceId, episode.position);
         loadSkipTimesForEpisode(release, episode, source);
+
+        clearTimeout(prefetchNextTimer);
+        prefetchNextTimer = setTimeout(() => {
+            if (destroyed || !Array.isArray(episodes)) return;
+            const idx = episodes.findIndex((ep) => ep.position === episode.position);
+            const nextEp = idx >= 0 ? episodes[idx + 1] : null;
+            if (!nextEp || nextEp.directQualities) return;
+            const nextSrc = getEpisodeSource(nextEp, episodes) ?? source;
+            prefetchEpisodePlayback(nextEp.url, nextSrc?.name, nextEp.directQualities);
+        }, 2500);
 
         analytics.trackEvent("play_anime", {
             source: source?.name,
@@ -1232,7 +1255,17 @@
         video.onloadedmetadata = () => {
             video.defaultPlaybackRate = playbackRate;
             video.playbackRate = playbackRate;
-            durationTime = utils.returnFormatedTime(video.duration);
+            if (Number.isFinite(video.duration) && video.duration > 0) {
+                durationSeconds = video.duration;
+                durationTime = utils.returnFormatedTime(video.duration);
+            }
+        };
+
+        video.ondurationchange = () => {
+            if (Number.isFinite(video.duration) && video.duration > 0) {
+                durationSeconds = video.duration;
+                durationTime = utils.returnFormatedTime(video.duration);
+            }
         };
 
         video.onloadeddata = () => {
@@ -1497,7 +1530,7 @@
             persistCurrentPosition(false);
         };
 
-        ambilightTimer = setInterval(updateAmbilightFrame, 65);
+        ambilightTimer = setInterval(updateAmbilightFrame, 125);
 
         isPaused = true;
         wtDriftTimer = setInterval(() => {
@@ -1700,6 +1733,7 @@
         clearInterval(wtDriftTimer);
         clearInterval(wtHeartbeatTimer);
         clearInterval(ambilightTimer);
+        clearTimeout(prefetchNextTimer);
         clearTimeout(wtBufferingTimer);
         clearTimeout(resumeToastTimer);
         clearTimeout(screenshotToastTimer);
@@ -1739,6 +1773,7 @@
             video.onended = null;
             video.ontimeupdate = null;
             video.onloadedmetadata = null;
+            video.ondurationchange = null;
             video.onloadeddata = null;
             video.onresize = null;
             video.onerror = null;
@@ -1831,6 +1866,7 @@
         {mainDiv}
         {currentTime}
         {durationTime}
+        {durationSeconds}
         cEpisode={currentEpisode}
         transparentPercent={playerSettings.opacityInterface}
         {changeQuality}
@@ -2202,7 +2238,7 @@
         width: 116%;
         height: 116%;
         object-fit: cover;
-        filter: blur(88px) saturate(1.38) brightness(0.95);
+        filter: blur(36px) saturate(1.36) brightness(0.95);
         -webkit-mask-image: radial-gradient(
             ellipse 76% 80% at 50% 50%,
             rgba(0, 0, 0, 1) 0%,

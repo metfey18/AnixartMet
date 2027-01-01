@@ -44,7 +44,8 @@
     );
 
     guiSettingsRaw.subscribe((value) => {
-        guiSettings = value;
+        guiSettings = { ...utils.guiDefaultSettings, ...(value || {}) };
+        document.body.classList.toggle("perf-mode", Boolean(guiSettings.performanceMode));
     });
 
     endpointUrlRaw.subscribe((value) => {
@@ -52,6 +53,7 @@
     });
 
     document.body.classList = [`${guiSettings.theme}-theme`];
+    document.body.classList.toggle("perf-mode", Boolean(guiSettings.performanceMode));
 
     let isFullscreen = false;
 
@@ -487,12 +489,12 @@
                     loop
                     muted
                     playsinline
-                    style="object-fit: {customBg.fit}; filter: {customBg.blur > 0 ? `blur(${customBg.blur}px)` : 'none'};"
+                    style="object-fit: {customBg.fit}; filter: {!guiSettings.performanceMode && customBg.blur > 0 ? `blur(${customBg.blur}px)` : 'none'};"
                 ></video>
             {:else}
                 <div
                     class="custom-bg-image"
-                    style="background-image: url('{customBg.url}'); background-size: {customBg.fit}; filter: {customBg.blur > 0 ? `blur(${customBg.blur}px)` : 'none'};"
+                    style="background-image: url('{customBg.url}'); background-size: {customBg.fit}; filter: {!guiSettings.performanceMode && customBg.blur > 0 ? `blur(${customBg.blur}px)` : 'none'};"
                 ></div>
             {/if}
             <div
@@ -513,7 +515,6 @@
                 class="unselectable"
                 tabindex="-1"
                 on:scroll={scrollEvent}
-                in:fade={{ duration: 200 }}
             >
                 <svelte:component
                     this={viewInfo.viewportComponent}

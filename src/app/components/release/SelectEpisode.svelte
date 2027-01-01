@@ -40,7 +40,7 @@
     function scrollToHighlighted(node, isTarget) {
         if (isTarget) {
             requestAnimationFrame(() => {
-                setTimeout(() => node?.scrollIntoView?.({ block: "center", behavior: "smooth" }), 120);
+                setTimeout(() => node?.scrollIntoView?.({ block: "center", behavior: "auto" }), 60);
             });
         }
     }

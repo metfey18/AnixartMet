@@ -315,8 +315,8 @@
 
 <style>
     .player-settings {
-        background: rgba(16, 15, 23, 0.92);
-        backdrop-filter: blur(18px);
+        background: rgba(16, 15, 23, 0.94);
+        backdrop-filter: blur(6px);
         border: 1px solid rgba(255, 255, 255, 0.12);
         box-shadow: 0 18px 46px rgba(0, 0, 0, 0.58);
         width: 280px;

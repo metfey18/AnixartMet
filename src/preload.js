@@ -69,6 +69,13 @@ contextBridge.exposeInMainWorld('libria', {
   getRelease: (id) => ipcRenderer.invoke('libria:getRelease', id),
 });
 
+contextBridge.exposeInMainWorld('listImport', {
+  fetchProfile: (source, input) => ipcRenderer.invoke('listImport:fetchProfile', source, input),
+  pickFile: (defaultStatus) => ipcRenderer.invoke('listImport:pickFile', defaultStatus),
+  parseText: (rawText, defaultStatus) => ipcRenderer.invoke('listImport:parseText', rawText, defaultStatus),
+  saveReport: (lines) => ipcRenderer.invoke('listImport:saveReport', lines),
+});
+
 contextBridge.exposeInMainWorld('elecWindow', {
   getSize: () => ipcRenderer.invoke('window:getSize'),
   exitFullscreen: () => ipcRenderer.invoke('window:leaveFullScreen'),

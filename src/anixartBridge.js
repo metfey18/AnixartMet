@@ -71,7 +71,9 @@ const methods = {
   profileFriends: {
     get: [number, page],
     hide: [number],
+    recommendations: [],
     remove: [number],
+    requests: [value => value === "in" || value === "out", page],
     requestsLast: [value => value === "in" || value === "out", page],
     send: [number],
   },

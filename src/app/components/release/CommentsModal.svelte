@@ -150,7 +150,6 @@
 
     .comments-scroller {
         overflow-anchor: auto;
-        will-change: scroll-position;
         contain: layout style;
     }
 

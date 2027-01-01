@@ -54,6 +54,34 @@
         dispatchEvent("closeModal");
     }
 
+    let handledFriendIds = {};
+
+    async function handleFriendAction(e, notification, accept) {
+        e.stopPropagation();
+        const uid = notification?.by_profile?.id;
+        if (!uid || handledFriendIds[uid]) return;
+        handledFriendIds = { ...handledFriendIds, [uid]: "busy" };
+        try {
+            const res = accept
+                ? await anixApi.profileFriends.send(uid)
+                : await anixApi.profileFriends.hide(uid);
+            if (res?.code === 0 || res?.code === 2 || res?.code === 3) {
+                handledFriendIds = { ...handledFriendIds, [uid]: accept ? "accepted" : "declined" };
+                anixApi.notification.count().then((x) => {
+                    if (x?.code === 0) notificationCount.set(x.count);
+                }).catch(() => {});
+            } else {
+                const next = { ...handledFriendIds };
+                delete next[uid];
+                handledFriendIds = next;
+            }
+        } catch {
+            const next = { ...handledFriendIds };
+            delete next[uid];
+            handledFriendIds = next;
+        }
+    }
+
     onMount(() => {
         document.addEventListener("click", handleClickOutside);
     });
@@ -126,6 +154,29 @@
                                 {/if}
                             {:else if notification.type === "friend"}
                                 Новый запрос в друзья от <b>"{notification.by_profile.login}"</b>
+                                {@const fState = handledFriendIds[notification.by_profile.id]}
+                                <div class="notif-friend-actions flex-row">
+                                    {#if fState === "accepted"}
+                                        <span class="notif-friend-tag ok">Принято ✓</span>
+                                    {:else if fState === "declined"}
+                                        <span class="notif-friend-tag">Отклонено</span>
+                                    {:else}
+                                        <span
+                                            role="button"
+                                            tabindex="0"
+                                            class="notif-friend-btn accept"
+                                            onclick={(e) => handleFriendAction(e, notification, true)}
+                                            onkeydown={(e) => { if (e.key === "Enter") handleFriendAction(e, notification, true); }}
+                                        >{fState === "busy" ? "..." : "Принять"}</span>
+                                        <span
+                                            role="button"
+                                            tabindex="0"
+                                            class="notif-friend-btn decline"
+                                            onclick={(e) => handleFriendAction(e, notification, false)}
+                                            onkeydown={(e) => { if (e.key === "Enter") handleFriendAction(e, notification, false); }}
+                                        >Отклонить</span>
+                                    {/if}
+                                </div>
                             {/if}
                         </span>
                         <span class="notification-date"
@@ -245,5 +296,40 @@
         height: 50px;
         border-radius: 100%;
         object-fit: cover;
+    }
+
+    .notif-friend-actions {
+        gap: 8px;
+        margin-top: 8px;
+        align-items: center;
+    }
+
+    .notif-friend-btn {
+        padding: 4px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .notif-friend-btn.accept {
+        background: linear-gradient(135deg, var(--accent-color), var(--accent-deep));
+        color: #fff;
+    }
+
+    .notif-friend-btn.decline {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: var(--secondary-text-color);
+    }
+
+    .notif-friend-tag {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--secondary-text-color);
+    }
+
+    .notif-friend-tag.ok {
+        color: #5ee696;
     }
 </style>

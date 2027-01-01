@@ -81,7 +81,7 @@
 
     .slider img {
         object-fit: cover;
-        transition: all 0.7s;
+        transition: transform 0.3s ease, opacity 0.25s ease;
         border-radius: 16px;
     }
 
@@ -95,7 +95,7 @@
         height: 30px;
         background-color: var(--alt-background-color);
         border-radius: 10px;
-        transition: all 0.3s;
+        transition: background-color 0.2s ease, opacity 0.2s ease;
         font-size: 1.1em;
         padding-bottom: 4px;
     }

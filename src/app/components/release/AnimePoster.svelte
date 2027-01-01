@@ -7,6 +7,7 @@
     export let zIndex = 0;
 
     let isLoading = true;
+    const snowGradId = `snowGrad-${Math.random().toString(36).slice(2, 9)}`;
 
     let posterStyles = [
         { color: "", text: "", borderEnabled: false },
@@ -66,7 +67,7 @@
         >
             <path
                 d="M0 16 C0 6, 8 0, 20 0 L120 0 C132 0, 140 6, 140 16 C135 20, 130 14, 124 18 C119 22, 113 13, 106 16 C98 19, 93 25, 86 20 C79 15, 72 19, 64 15 C57 12, 51 22, 43 18 C36 14, 30 19, 23 14 C16 10, 11 21, 5 18 C2 17, 0 17, 0 16 Z"
-                fill="url(#snowGrad-{zIndex})"
+                fill="url(#{snowGradId})"
             />
             <path
                 d="M2 14 C8 12, 14 7, 22 10 C29 13, 35 8, 44 12 C51 15, 57 9, 65 11 C73 13, 80 17, 88 13 C95 9, 101 12, 108 11 C116 9, 122 15, 130 12 C134 10, 137 12, 139 14"
@@ -79,7 +80,7 @@
             <circle cx="89" cy="23" r="1.8" fill="rgba(235,245,255,0.88)" />
             <circle cx="122" cy="21" r="2.0" fill="rgba(240,248,255,0.90)" />
             <defs>
-                <linearGradient id="snowGrad-{zIndex}" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={snowGradId} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stop-color="#ffffff" />
                     <stop offset="68%" stop-color="#eef5ff" />
                     <stop offset="100%" stop-color="#d2e4f8" />
@@ -137,14 +138,11 @@
         height: 24px;
         z-index: calc(var(--z-index) + 2);
         pointer-events: none;
-        filter: drop-shadow(0 2px 3px rgba(130, 175, 225, 0.45));
-        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-                    filter 0.28s ease;
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .anime-poster:hover .poster-snow-cap {
         transform: translateY(-2px) scale(1.03);
-        filter: drop-shadow(0 4px 8px rgba(185, 220, 255, 0.72));
     }
 
     .anime-poster-skeleton {

@@ -591,7 +591,6 @@
     .right-info-release {
         overflow-y: auto;
         overflow-anchor: auto;
-        will-change: scroll-position;
         padding-top: 20px;
         padding-bottom: 20px;
         padding-right: 20px;

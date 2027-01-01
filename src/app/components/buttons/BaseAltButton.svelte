@@ -30,7 +30,7 @@
         min-height: var(--btn-height);
         font-size: var(--font-size);
         font-weight: var(--font-weight);
-        transition: all 0.3s ease-in-out;
+        transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.14s ease;
     }
 
     .primary {

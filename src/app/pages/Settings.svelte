@@ -7,8 +7,9 @@
     import SettingsUpscale from "../settings-pages/SettingsUpscale.svelte";
     import SettingsHotkeys from "../settings-pages/SettingsHotkeys.svelte";
     import SettingsApp from "../settings-pages/SettingsApp.svelte";
+    import SettingsImport from "../settings-pages/SettingsImport.svelte";
 
-    const views = [SettingsProfile, SettingsApp, SettingsPlayer, SettingsPlaying, SettingsUpscale, SettingsAbout, SettingsHotkeys];
+    const views = [SettingsProfile, SettingsApp, SettingsPlayer, SettingsPlaying, SettingsUpscale, SettingsAbout, SettingsHotkeys, SettingsImport];
 
     let viewInfo = {
         page: SettingsProfile,
@@ -27,6 +28,7 @@
         <span class="settings-title">Основное</span>
         <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[0]} onclick={() => setPage(views[0], null)}>Настройки пользователя</button>
         <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[1]} onclick={() => setPage(views[1], null)}>Настройки приложения</button>
+        <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[7]} onclick={() => setPage(views[7], null)}>Перенос списков</button>
         <Separator marginRight={22}/>
         <span class="settings-title">Воспроизведение</span>
         <button class="settings-category flex-row" class:selected-category={viewInfo.page == views[2]} onclick={() => setPage(views[2], null)}>Настройки плеера</button>

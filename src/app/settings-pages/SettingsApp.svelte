@@ -183,6 +183,17 @@
         onChangeCallback={(e, v) => {
             updateGuiKey("theme", v);
             document.body.classList = [`${v}-theme`];
+            document.body.classList.toggle("perf-mode", Boolean(guiSettings.performanceMode));
+        }}
+    />
+
+    <CheckboxElement
+        title="Режим плавности (для ноутбуков)"
+        description="Отключает тяжёлые размытия (backdrop-filter, размытие фона) и бесконечные анимации рамок аватара — заметно убирает фризы на ноутбуках с двумя видеокартами."
+        value={Boolean(guiSettings.performanceMode)}
+        onChangeCallback={(e) => {
+            updateGuiKey("performanceMode", Boolean(e));
+            document.body.classList.toggle("perf-mode", Boolean(e));
         }}
     />
 

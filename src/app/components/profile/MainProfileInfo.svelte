@@ -12,13 +12,80 @@
     import { createEventDispatcher } from "svelte";
     const dispatch = createEventDispatcher();
 
-    async function sendFriendRequest(p) {
-        if (p.friend_status == null || p.friend_status == 1) {
-            profile.friend_status = (await anixApi.profileFriends.send(profile.id)).friend_status;
+    let friendBusy = false;
+    let friendMsg = "";
 
-            if (profile.friend_status == 2) dispatch("updateProfile");
-        } else {
-            profile.friend_status = (await anixApi.profileFriends.remove(profile.id)).friend_status;
+    function friendErrorText(code) {
+        switch (code) {
+            case 4: return "Пользователь в чёрном списке";
+            case 5: return "Вы заблокированы";
+            case 6: return "Достигнут лимит друзей";
+            case 7: return "У пользователя лимит друзей";
+            case 8: return "Приём заявок закрыт";
+            case 9: return "Лимит исходящих заявок";
+            default: return "Не удалось обновить статус";
+        }
+    }
+
+    async function handleSendOrAccept(p) {
+        if (friendBusy) return;
+        friendBusy = true;
+        friendMsg = "";
+        try {
+            const res = await anixApi.profileFriends.send(p.id);
+            if (res?.code === 0 || res?.code === 2 || res?.code === 3) {
+                profile.friend_status = res.friend_status ?? (res.code === 2 ? 2 : 0);
+                if (profile.friend_status === 2) {
+                    friendMsg = "Теперь вы друзья!";
+                    dispatch("updateProfile");
+                } else {
+                    friendMsg = "Заявка отправлена";
+                }
+            } else {
+                friendMsg = friendErrorText(res?.code);
+            }
+        } catch {
+            friendMsg = "Ошибка сети";
+        } finally {
+            friendBusy = false;
+        }
+    }
+
+    async function handleRemoveOrCancel(p) {
+        if (friendBusy) return;
+        friendBusy = true;
+        friendMsg = "";
+        try {
+            const res = await anixApi.profileFriends.remove(p.id);
+            if (res?.code === 0 || res?.code === 2 || res?.code === 3) {
+                profile.friend_status = res.friend_status ?? null;
+                friendMsg = p.friend_status === 0 ? "Заявка отменена" : "Удалён из друзей";
+            } else {
+                friendMsg = "Не удалось выполнить";
+            }
+        } catch {
+            friendMsg = "Ошибка сети";
+        } finally {
+            friendBusy = false;
+        }
+    }
+
+    async function handleHideIncoming(p) {
+        if (friendBusy) return;
+        friendBusy = true;
+        friendMsg = "";
+        try {
+            const res = await anixApi.profileFriends.hide(p.id);
+            if (res?.code === 0) {
+                profile.friend_status = null;
+                friendMsg = "Заявка отклонена";
+            } else {
+                friendMsg = "Не удалось отклонить";
+            }
+        } catch {
+            friendMsg = "Ошибка сети";
+        } finally {
+            friendBusy = false;
         }
     }
 </script>
@@ -38,15 +105,39 @@
         </div>
         {#if !isMyProfile}
             <div class="profile-info-buttons flex-column">
-                <BaseAltButton
-                    btnType={profile.friend_status == null || profile.friend_status == 1
-                        ? "primary"
-                        : "secondary"}
-                    text={profile.friend_status == null || profile.friend_status == 1
-                        ? "Добавить в друзья"
-                        : "Удалить из друзей"}
-                    onClickCallback={() => sendFriendRequest(profile)}
-                />
+                {#if profile.friend_status === 2}
+                    <BaseAltButton
+                        btnType="secondary"
+                        text={friendBusy ? "..." : "Удалить из друзей"}
+                        onClickCallback={() => handleRemoveOrCancel(profile)}
+                    />
+                {:else if profile.friend_status === 0}
+                    <BaseAltButton
+                        btnType="secondary"
+                        text={friendBusy ? "..." : "Отменить заявку"}
+                        onClickCallback={() => handleRemoveOrCancel(profile)}
+                    />
+                {:else if profile.friend_status === 1}
+                    <BaseAltButton
+                        btnType="primary"
+                        text={friendBusy ? "..." : "Принять заявку"}
+                        onClickCallback={() => handleSendOrAccept(profile)}
+                    />
+                    <BaseAltButton
+                        btnType="secondary"
+                        text="Отклонить"
+                        onClickCallback={() => handleHideIncoming(profile)}
+                    />
+                {:else}
+                    <BaseAltButton
+                        btnType="primary"
+                        text={friendBusy ? "..." : "Добавить в друзья"}
+                        onClickCallback={() => handleSendOrAccept(profile)}
+                    />
+                {/if}
+                {#if friendMsg}
+                    <span class="friend-msg">{friendMsg}</span>
+                {/if}
             </div>
         {/if}
     </div>
@@ -132,6 +223,14 @@
 
     .profile-info-buttons {
         margin-top: 10px;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .friend-msg {
+        font-size: 11.5px;
+        color: var(--secondary-text-color);
+        text-align: center;
     }
 
     .banned-text {

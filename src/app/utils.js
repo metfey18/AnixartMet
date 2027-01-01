@@ -51,6 +51,7 @@ module.exports = {
     guiDefaultSettings: {
         theme: "dark",
         releaseCardType: "full-row",
+        performanceMode: false,
     },
 
     playingDefaultSettings: {

@@ -17,6 +17,7 @@
     export let isPaused;
     export let currentTime;
     export let durationTime;
+    export let durationSeconds = 0;
     export let progressPercent;
     export let loadedPercent;
     export let isScrubbing = false;
@@ -160,11 +161,12 @@
         destroyPreview();
     }
 
-    $: opSegStyle = skipTimes?.op && video?.duration > 0
-        ? `left:${Math.max(0, (skipTimes.op.start / video.duration) * 100)}%;width:${Math.min(100, ((skipTimes.op.end - skipTimes.op.start) / video.duration) * 100)}%;`
+    $: effectiveDuration = durationSeconds > 0 ? durationSeconds : (video?.duration > 0 ? video.duration : 0);
+    $: opSegStyle = skipTimes?.op && effectiveDuration > 0
+        ? `left:${Math.max(0, (skipTimes.op.start / effectiveDuration) * 100)}%;width:${Math.min(100, ((skipTimes.op.end - skipTimes.op.start) / effectiveDuration) * 100)}%;`
         : "";
-    $: edSegStyle = skipTimes?.ed && video?.duration > 0
-        ? `left:${Math.max(0, (skipTimes.ed.start / video.duration) * 100)}%;width:${Math.min(100, ((skipTimes.ed.end - skipTimes.ed.start) / video.duration) * 100)}%;`
+    $: edSegStyle = skipTimes?.ed && effectiveDuration > 0
+        ? `left:${Math.max(0, (skipTimes.ed.start / effectiveDuration) * 100)}%;width:${Math.min(100, ((skipTimes.ed.end - skipTimes.ed.start) / effectiveDuration) * 100)}%;`
         : "";
 
     let showReactions = false;
@@ -1047,8 +1049,8 @@
         margin: 8px 4px 12px;
         padding: 0 16px;
         border-radius: 999px;
-        background: rgba(20, 19, 28, 0.72);
-        backdrop-filter: blur(14px);
+        background: rgba(20, 19, 28, 0.8);
+        backdrop-filter: blur(5px);
         border: 1px solid rgba(255, 255, 255, 0.1);
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
         transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
@@ -1162,8 +1164,8 @@
     .time-info {
         align-items: center;
         justify-content: center;
-        background: rgba(20, 19, 28, 0.74);
-        backdrop-filter: blur(14px);
+        background: rgba(20, 19, 28, 0.82);
+        backdrop-filter: blur(5px);
         border: 1px solid rgba(255, 255, 255, 0.1);
         color: #f4f2f8;
         border-radius: 999px;
@@ -1248,8 +1250,8 @@
         height: 74px;
         justify-content: center;
         align-items: center;
-        background: rgba(18, 17, 26, 0.72);
-        backdrop-filter: blur(18px);
+        background: rgba(18, 17, 26, 0.82);
+        backdrop-filter: blur(6px);
         border: 1.5px solid rgba(255, 255, 255, 0.18);
         box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
         font-size: 26px;
@@ -1275,8 +1277,8 @@
         padding: 0 12px;
         height: 36px;
         border-radius: 999px;
-        background: rgba(20, 19, 28, 0.72);
-        backdrop-filter: blur(14px);
+        background: rgba(20, 19, 28, 0.8);
+        backdrop-filter: blur(5px);
         border: 1px solid rgba(255, 255, 255, 0.08);
         justify-content: center;
         align-items: center;
@@ -1304,8 +1306,8 @@
         color: rgba(235, 232, 245, 0.88);
         padding: 3px 10px;
         border-radius: 999px;
-        background: rgba(20, 19, 28, 0.62);
-        backdrop-filter: blur(10px);
+        background: rgba(20, 19, 28, 0.76);
+        backdrop-filter: blur(4px);
         border: 1px solid rgba(255, 255, 255, 0.1);
     }
 
@@ -1326,8 +1328,8 @@
         border-radius: 50%;
         display: flex;
         margin: 3px;
-        background: rgba(20, 19, 28, 0.62);
-        backdrop-filter: blur(12px);
+        background: rgba(20, 19, 28, 0.76);
+        backdrop-filter: blur(4px);
         border: 1px solid rgba(255, 255, 255, 0.08);
         transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
         justify-content: center;
@@ -1600,8 +1602,8 @@
         z-index: 15;
         padding: 10px 18px;
         border-radius: 999px;
-        background: rgba(18, 17, 25, 0.9);
-        backdrop-filter: blur(12px);
+        background: rgba(18, 17, 25, 0.92);
+        backdrop-filter: blur(6px);
         border: 1px solid rgba(var(--accent-rgb), 0.55);
         color: #fff;
         font-size: 13.5px;
@@ -1639,8 +1641,8 @@
         z-index: 26;
         padding: 9px 16px;
         border-radius: 999px;
-        background: rgba(16, 15, 23, 0.9);
-        backdrop-filter: blur(14px);
+        background: rgba(16, 15, 23, 0.92);
+        backdrop-filter: blur(6px);
         border: 1px solid rgba(var(--accent-rgb), 0.48);
         color: #fff;
         font-size: 13px;
@@ -1658,8 +1660,8 @@
         gap: 12px;
         padding: 10px 12px;
         border-radius: 16px;
-        background: rgba(16, 15, 23, 0.92);
-        backdrop-filter: blur(18px);
+        background: rgba(16, 15, 23, 0.94);
+        backdrop-filter: blur(6px);
         border: 1px solid rgba(255, 255, 255, 0.14);
         box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
         max-width: 340px;

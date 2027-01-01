@@ -17,8 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("AnixartMet Installer")]
 [assembly: AssemblyDescription("Установщик и обновлятор AnixartMet")]
 [assembly: AssemblyProduct("AnixartMet")]
-[assembly: AssemblyVersion("1.2.6.0")]
-[assembly: AssemblyFileVersion("1.2.6.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyFileVersion("1.3.1.0")]
 
 namespace AniDeskInstaller
 {
@@ -31,9 +31,9 @@ namespace AniDeskInstaller
 
     internal static class BuildInfo
     {
-        public const string BuildId = "1.2.6";
-        public const string DisplayVersion = "v1.2.6";
-        public const string DisplayFull = "AnixartMet v1.2.6";
+        public const string BuildId = "1.3.1";
+        public const string DisplayVersion = "v1.3.1";
+        public const string DisplayFull = "AnixartMet v1.3.1";
         public const string PayloadResourceName = "AnixartMetPayload.7z";
         public const string SevenZrResourceName = "7zr.exe";
         public const string IconResourceName = "AnixartMet.ico";
@@ -218,6 +218,194 @@ namespace AniDeskInstaller
 
             status.IsRunning = GetRunningAniDeskProcesses().Length > 0;
             return status;
+        }
+
+        public static string NormalizePickedFolder(string rawPath)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath)) return rawPath;
+            string full;
+            try
+            {
+                full = Path.GetFullPath(rawPath.Trim());
+            }
+            catch
+            {
+                return rawPath.Trim();
+            }
+
+            string root = Path.GetPathRoot(full);
+            bool isDriveRoot = !string.IsNullOrEmpty(root) &&
+                string.Equals(
+                    full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase);
+
+            if (isDriveRoot)
+            {
+                return Path.Combine(root, "AnixartMet");
+            }
+
+            full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string leaf = Path.GetFileName(full);
+            if (string.Equals(leaf, "AnixartMet", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(leaf, "AniDesk", StringComparison.OrdinalIgnoreCase))
+            {
+                return full;
+            }
+
+            if (Directory.Exists(full))
+            {
+                try
+                {
+                    bool looksLikeInstall = File.Exists(Path.Combine(full, BuildInfo.MarkerFileName))
+                        || File.Exists(Path.Combine(full, "anidesk.exe"))
+                        || Directory.GetDirectories(full, "app-*").Length > 0;
+                    if (looksLikeInstall) return full;
+
+                    if (Directory.EnumerateFileSystemEntries(full).Any())
+                    {
+                        return Path.Combine(full, "AnixartMet");
+                    }
+                }
+                catch { }
+            }
+
+            return full;
+        }
+
+        public static bool ValidateInstallPath(string rawPath, out string normalizedPath, out string errorMessage)
+        {
+            normalizedPath = null;
+            errorMessage = null;
+
+            if (string.IsNullOrWhiteSpace(rawPath))
+            {
+                errorMessage = "Укажите папку для установки.";
+                return false;
+            }
+
+            string trimmed = rawPath.Trim().Trim('"');
+            if (trimmed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                errorMessage = "Путь содержит недопустимые символы.";
+                return false;
+            }
+
+            if (!Path.IsPathRooted(trimmed))
+            {
+                errorMessage = "Укажите полный путь (например, C:\\Users\\...\\AniDesk или D:\\Games\\AnixartMet).";
+                return false;
+            }
+
+            string full;
+            try
+            {
+                full = Path.GetFullPath(trimmed);
+            }
+            catch
+            {
+                errorMessage = "Некорректный путь к папке установки.";
+                return false;
+            }
+
+            string root = Path.GetPathRoot(full);
+            if (string.IsNullOrEmpty(root))
+            {
+                errorMessage = "Не удалось определить диск для указанного пути.";
+                return false;
+            }
+
+            // Refuse bare drive root (auto-append AnixartMet instead)
+            if (string.Equals(
+                full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase))
+            {
+                full = Path.Combine(root, "AnixartMet");
+            }
+            else
+            {
+                full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+
+            // Reject critical Windows system directories
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (!string.IsNullOrEmpty(winDir))
+            {
+                string winFull = Path.GetFullPath(winDir).TrimEnd(Path.DirectorySeparatorChar);
+                if (string.Equals(full, winFull, StringComparison.OrdinalIgnoreCase) ||
+                    full.StartsWith(winFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    errorMessage = "Нельзя устанавливать AnixartMet в системную папку Windows.";
+                    return false;
+                }
+            }
+
+            // Check drive readiness for local drives
+            try
+            {
+                if (!full.StartsWith(@"\\", StringComparison.Ordinal))
+                {
+                    var drive = new DriveInfo(root);
+                    if (!drive.IsReady)
+                    {
+                        errorMessage = "Диск " + root + " недоступен.";
+                        return false;
+                    }
+                }
+            }
+            catch
+            {
+                errorMessage = "Диск " + root + " не найден или недоступен.";
+                return false;
+            }
+
+            // Probe write permission in the target folder or nearest existing parent
+            try
+            {
+                string probeDir = full;
+                while (!string.IsNullOrEmpty(probeDir) && !Directory.Exists(probeDir))
+                {
+                    var parent = Path.GetDirectoryName(probeDir);
+                    if (string.Equals(parent, probeDir, StringComparison.OrdinalIgnoreCase)) break;
+                    probeDir = parent;
+                }
+
+                if (string.IsNullOrEmpty(probeDir) || !Directory.Exists(probeDir))
+                {
+                    errorMessage = "Не найден родительский каталог для выбранного пути.";
+                    return false;
+                }
+
+                string probeFile = Path.Combine(probeDir, ".anixartmet-write-" + Guid.NewGuid().ToString("N"));
+                using (var fs = File.Create(probeFile)) { }
+                File.Delete(probeFile);
+            }
+            catch
+            {
+                errorMessage = "Нет прав на запись в выбранную папку. Выберите другую папку (например, D:\\Games\\AnixartMet).";
+                return false;
+            }
+
+            normalizedPath = full;
+            return true;
+        }
+
+        public static string GetExistingAncestor(string rawPath)
+        {
+            try
+            {
+                string dir = string.IsNullOrWhiteSpace(rawPath) ? "" : Path.GetFullPath(rawPath.Trim().Trim('"'));
+                while (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    var parent = Path.GetDirectoryName(dir);
+                    if (string.Equals(parent, dir, StringComparison.OrdinalIgnoreCase)) break;
+                    dir = parent;
+                }
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) return dir;
+            }
+            catch { }
+            return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         }
 
         public static Process[] GetRunningAniDeskProcesses()
@@ -934,6 +1122,9 @@ namespace AniDeskInstaller
         private Color _accent = Color.FromArgb(255, 62, 112);
         private Color _accent2 = Color.FromArgb(255, 128, 164);
 
+        private TextBox _pathBox;
+        private PillButton _browseBtn;
+        private ToolTip _pathTip;
         private ToggleOption _chkDesktop;
         private ToggleOption _chkLaunch;
         private GlowProgressBar _progress;
@@ -944,6 +1135,8 @@ namespace AniDeskInstaller
 
         private bool _working;
         private bool _done;
+
+        private static readonly RectangleF PathPillRect = new RectangleF(46, 225, 370, 30);
 
         public MainForm(InstallStatus overrideStatus = null)
         {
@@ -990,7 +1183,7 @@ namespace AniDeskInstaller
             FormBorderStyle = FormBorderStyle.None;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(560, 452);
+            ClientSize = new Size(560, 474);
             BackColor = Color.FromArgb(14, 14, 19);
             ForeColor = Color.FromArgb(240, 238, 245);
             Font = new Font("Segoe UI", 9.5f);
@@ -1017,27 +1210,73 @@ namespace AniDeskInstaller
             _closeBtn.Click += (s, e) => Close();
             Controls.Add(_closeBtn);
 
+            _pathTip = new ToolTip
+            {
+                AutoPopDelay = 6000,
+                InitialDelay = 350,
+                ReshowDelay = 200
+            };
+
+            _pathBox = new TextBox
+            {
+                Location = new Point(56, 232),
+                Size = new Size(350, 18),
+                BorderStyle = BorderStyle.None,
+                BackColor = Color.FromArgb(14, 14, 20),
+                ForeColor = Color.FromArgb(228, 226, 236),
+                Font = new Font("Segoe UI", 8.8f),
+                Text = _status.InstallPath ?? "",
+                TabIndex = 2
+            };
+            _pathBox.Top = (int)PathPillRect.Y + ((int)PathPillRect.Height - _pathBox.PreferredHeight) / 2;
+            _pathBox.Enter += (s, e) => Invalidate(new Rectangle(42, 221, 378, 38));
+            _pathBox.Leave += (s, e) => Invalidate(new Rectangle(42, 221, 378, 38));
+            _pathBox.TextChanged += (s, e) =>
+            {
+                _pathTip.SetToolTip(_pathBox, _pathBox.Text);
+                Invalidate(new Rectangle(32, 342, Width - 64, 26));
+            };
+            Controls.Add(_pathBox);
+
+            _browseBtn = new PillButton
+            {
+                Location = new Point(424, 225),
+                Size = new Size(90, 30),
+                Text = "Обзор...",
+                CornerRadius = 8f,
+                IsPrimary = false,
+                BaseColor = Color.FromArgb(34, 34, 46),
+                BorderColor = Color.FromArgb(42, 255, 255, 255),
+                ForeColor = Color.FromArgb(236, 234, 244),
+                Font = new Font("Segoe UI Semibold", 8.8f, FontStyle.Bold),
+                TabIndex = 3
+            };
+            _browseBtn.Click += OnBrowseClick;
+            Controls.Add(_browseBtn);
+
             _chkDesktop = new ToggleOption
             {
-                Location = new Point(32, 256),
+                Location = new Point(32, 278),
                 Size = new Size(496, 32),
                 Checked = true,
-                Text = "Ярлык на рабочем столе"
+                Text = "Ярлык на рабочем столе",
+                TabIndex = 4
             };
             Controls.Add(_chkDesktop);
 
             _chkLaunch = new ToggleOption
             {
-                Location = new Point(32, 290),
+                Location = new Point(32, 312),
                 Size = new Size(496, 32),
                 Checked = true,
-                Text = "Запустить AnixartMet после завершения"
+                Text = "Запустить AnixartMet после завершения",
+                TabIndex = 5
             };
             Controls.Add(_chkLaunch);
 
             _progress = new GlowProgressBar
             {
-                Location = new Point(32, 369),
+                Location = new Point(32, 391),
                 Size = new Size(496, 8),
                 Value = 0
             };
@@ -1045,22 +1284,24 @@ namespace AniDeskInstaller
 
             _cancelBtn = new PillButton
             {
-                Location = new Point(268, 392),
+                Location = new Point(268, 414),
                 Size = new Size(112, 40),
                 Text = "Отмена",
                 IsPrimary = false,
                 BaseColor = Color.FromArgb(30, 30, 39),
                 BorderColor = Color.FromArgb(28, 255, 255, 255),
-                ForeColor = Color.FromArgb(215, 213, 224)
+                ForeColor = Color.FromArgb(215, 213, 224),
+                TabIndex = 1
             };
             _cancelBtn.Click += (s, e) => Close();
             Controls.Add(_cancelBtn);
 
             _actionBtn = new PillButton
             {
-                Location = new Point(390, 392),
+                Location = new Point(390, 414),
                 Size = new Size(138, 40),
-                IsPrimary = true
+                IsPrimary = true,
+                TabIndex = 0
             };
             _actionBtn.Click += async (s, e) =>
             {
@@ -1074,6 +1315,47 @@ namespace AniDeskInstaller
             Controls.Add(_actionBtn);
 
             MouseDown += OnDragStart;
+        }
+
+        private void OnBrowseClick(object sender, EventArgs e)
+        {
+            if (_working || _done) return;
+            using (var dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "Выберите папку для установки AnixartMet";
+                dlg.ShowNewFolderButton = true;
+                dlg.SelectedPath = InstallerCore.GetExistingAncestor(_pathBox.Text);
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath))
+                {
+                    var picked = InstallerCore.NormalizePickedFolder(dlg.SelectedPath);
+                    _pathBox.Text = picked;
+                    _pathBox.SelectionStart = _pathBox.Text.Length;
+                    _pathBox.SelectionLength = 0;
+                    _statusText = "Готово к запуску.";
+                    Invalidate(new Rectangle(0, 342, Width, 54));
+                }
+            }
+        }
+
+        private bool IsPathChangedFromDetected()
+        {
+            if (_pathBox == null || string.IsNullOrWhiteSpace(_status.InstallPath)) return false;
+            try
+            {
+                var a = Path.GetFullPath(_pathBox.Text.Trim().Trim('"')).TrimEnd(Path.DirectorySeparatorChar);
+                var b = Path.GetFullPath(_status.InstallPath.Trim()).TrimEnd(Path.DirectorySeparatorChar);
+                return !string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            ActiveControl = _actionBtn;
         }
 
         private void UpdateRoundedRegion()
@@ -1148,6 +1430,11 @@ namespace AniDeskInstaller
             _chkLaunch.AccentColor = _accent;
             _progress.ColorStart = _accent;
             _progress.ColorEnd = _accent2;
+            if (_pathBox != null)
+            {
+                _pathBox.Text = _status.InstallPath ?? "";
+                _pathTip.SetToolTip(_pathBox, _pathBox.Text);
+            }
             Invalidate();
         }
 
@@ -1276,7 +1563,7 @@ namespace AniDeskInstaller
             }
 
             // Translucent info card
-            var cardRect = new RectangleF(32, 134, Width - 64, 114);
+            var cardRect = new RectangleF(32, 134, Width - 64, 134);
             using (var cp = DrawHelpers.CreateRoundRect(cardRect, 14f))
             using (var cb = new SolidBrush(Color.FromArgb(210, 24, 24, 33)))
             using (var cpen = new Pen(Color.FromArgb(24, 255, 255, 255), 1f))
@@ -1285,49 +1572,69 @@ namespace AniDeskInstaller
                 g.DrawPath(cpen, cp);
             }
 
-            using (var df = new Font("Segoe UI", 9.2f))
+            using (var df = new Font("Segoe UI", 9.1f))
             {
                 TextRenderer.DrawText(
                     g,
                     _descText,
                     df,
-                    new Rectangle((int)cardRect.X + 16, (int)cardRect.Y + 13, (int)cardRect.Width - 32, 56),
+                    new Rectangle((int)cardRect.X + 16, (int)cardRect.Y + 12, (int)cardRect.Width - 32, 52),
                     Color.FromArgb(228, 226, 236),
                     TextFormatFlags.Left | TextFormatFlags.WordBreak);
             }
 
-            // Inner divider + path pill
-            var pathPill = new RectangleF(cardRect.X + 14, cardRect.Y + 74, cardRect.Width - 28, 28);
-            using (var pp = DrawHelpers.CreateRoundRect(pathPill, 8f))
-            using (var pb = new SolidBrush(Color.FromArgb(120, 10, 10, 15)))
-            using (var ppen = new Pen(Color.FromArgb(18, 255, 255, 255), 1f))
+            // Subtle section label above editable path field
+            using (var lf = new Font("Segoe UI Semibold", 8.0f))
+            {
+                TextRenderer.DrawText(
+                    g,
+                    "Папка установки",
+                    lf,
+                    new Rectangle((int)cardRect.X + 16, 206, 200, 16),
+                    Color.FromArgb(156, 154, 174),
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            }
+
+            // Editable path input container (solid fill matches _pathBox.BackColor)
+            bool pathFocused = _pathBox != null && _pathBox.Focused;
+            using (var pp = DrawHelpers.CreateRoundRect(PathPillRect, 8f))
+            using (var pb = new SolidBrush(Color.FromArgb(14, 14, 20)))
+            using (var ppen = new Pen(
+                pathFocused ? Color.FromArgb(180, _accent.R, _accent.G, _accent.B) : Color.FromArgb(30, 255, 255, 255),
+                pathFocused ? 1.25f : 1f))
             {
                 g.FillPath(pb, pp);
                 g.DrawPath(ppen, pp);
             }
-            using (var pf = new Font("Segoe UI", 8.5f))
-            {
-                TextRenderer.DrawText(
-                    g,
-                    "Папка:  " + _status.InstallPath,
-                    pf,
-                    new Rectangle((int)pathPill.X + 10, (int)pathPill.Y, (int)pathPill.Width - 20, (int)pathPill.Height),
-                    Color.FromArgb(168, 166, 184),
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.PathEllipsis);
-            }
 
-            // Running notice if active
-            if (_status.IsRunning && !_done && !_working)
+            // Running or changed-path notice if active
+            if (!_done && !_working)
             {
-                using (var wf = new Font("Segoe UI Semibold", 8.2f))
+                if (_status.IsRunning)
                 {
-                    TextRenderer.DrawText(
-                        g,
-                        "• Запущенный AnixartMet будет закрыт автоматически перед обновлением",
-                        wf,
-                        new Rectangle(44, 325, Width - 88, 18),
-                        Color.FromArgb(255, 206, 102),
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                    using (var wf = new Font("Segoe UI Semibold", 8.2f))
+                    {
+                        TextRenderer.DrawText(
+                            g,
+                            "• Запущенный AnixartMet будет закрыт автоматически перед обновлением",
+                            wf,
+                            new Rectangle(44, 347, Width - 88, 18),
+                            Color.FromArgb(255, 206, 102),
+                            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                    }
+                }
+                else if (_status.IsInstalled && IsPathChangedFromDetected())
+                {
+                    using (var wf = new Font("Segoe UI Semibold", 8.2f))
+                    {
+                        TextRenderer.DrawText(
+                            g,
+                            "• Выбрана другая папка — клиент установится в указанный каталог",
+                            wf,
+                            new Rectangle(44, 347, Width - 88, 18),
+                            Color.FromArgb(148, 210, 255),
+                            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                    }
                 }
             }
 
@@ -1338,7 +1645,7 @@ namespace AniDeskInstaller
                     g,
                     _statusText,
                     stf,
-                    new Rectangle(32, 346, 420, 20),
+                    new Rectangle(32, 368, 420, 20),
                     _done ? Color.FromArgb(94, 234, 154) : Color.FromArgb(172, 170, 188),
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
@@ -1351,7 +1658,7 @@ namespace AniDeskInstaller
                         g,
                         _progress.Value + "%",
                         pf2,
-                        new Rectangle(Width - 96, 346, 64, 20),
+                        new Rectangle(Width - 96, 368, 64, 20),
                         Color.FromArgb(236, 234, 244),
                         TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
                 }
@@ -1367,23 +1674,43 @@ namespace AniDeskInstaller
             }
             _statusText = text;
             _progress.Value = value;
-            Invalidate(new Rectangle(0, 320, Width, 56));
+            Invalidate(new Rectangle(0, 342, Width, 56));
         }
 
         private async Task RunInstallAsync()
         {
             if (_working) return;
+
+            string installRoot;
+            string pathError;
+            if (!InstallerCore.ValidateInstallPath(_pathBox.Text, out installRoot, out pathError))
+            {
+                SetProgress(pathError, 0);
+                MessageBox.Show(this, pathError, "Некорректная папка установки", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (!string.Equals(_pathBox.Text.Trim(), installRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                _pathBox.Text = installRoot;
+            }
+
             _working = true;
             _actionBtn.Enabled = false;
             _cancelBtn.Enabled = false;
             _chkDesktop.Enabled = false;
             _chkLaunch.Enabled = false;
+            _pathBox.ReadOnly = true;
+            _pathBox.ForeColor = Color.FromArgb(140, 140, 152);
+            _pathBox.TabStop = false;
+            _browseBtn.Enabled = false;
 
             var tempDir = Path.Combine(Path.GetTempPath(), "anixartmet-setup-" + Guid.NewGuid().ToString("N"));
             var temp7zr = Path.Combine(tempDir, "7zr.exe");
             var tempArchive = Path.Combine(tempDir, "payload.7z");
             bool keepDesktop = _chkDesktop.Checked;
             bool launchAfter = _chkLaunch.Checked;
+            string oldInstallPath = _status.InstallPath;
 
             bool shouldAutoClose = false;
             try
@@ -1393,7 +1720,15 @@ namespace AniDeskInstaller
                 if (_status.IsRunning || InstallerCore.GetRunningAniDeskProcesses().Length > 0)
                 {
                     SetProgress("Закрываю запущенный AnixartMet...", 10);
-                    await Task.Run(() => InstallerCore.WaitForPidAndCloseAniDesk(0, _status.InstallPath));
+                    await Task.Run(() =>
+                    {
+                        InstallerCore.WaitForPidAndCloseAniDesk(0, oldInstallPath);
+                        if (!string.IsNullOrWhiteSpace(oldInstallPath) &&
+                            !string.Equals(oldInstallPath.TrimEnd(Path.DirectorySeparatorChar), installRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                        {
+                            InstallerCore.WaitForPidAndCloseAniDesk(0, installRoot);
+                        }
+                    });
                 }
 
                 SetProgress("Подготовка файлов...", 24);
@@ -1403,7 +1738,6 @@ namespace AniDeskInstaller
                     InstallerCore.ExtractResource(BuildInfo.PayloadResourceName, tempArchive);
                 });
 
-                var installRoot = _status.InstallPath;
                 var targetAppDir = Path.Combine(installRoot, BuildInfo.AppSubdir);
                 var verb = _status.Mode == InstallMode.Install
                     ? "Распаковка AnixartMet..."
@@ -1414,6 +1748,7 @@ namespace AniDeskInstaller
                 SetProgress("Применение ярлыков и настроек...", 88);
                 await Task.Run(() => InstallerCore.ApplyPostInstall(installRoot, targetAppDir, keepDesktop));
 
+                _status.InstallPath = installRoot;
                 _done = true;
                 SetProgress(
                     _status.Mode == InstallMode.Install
@@ -1448,6 +1783,10 @@ namespace AniDeskInstaller
                 _cancelBtn.Enabled = true;
                 _chkDesktop.Enabled = true;
                 _chkLaunch.Enabled = true;
+                _pathBox.ReadOnly = false;
+                _pathBox.ForeColor = Color.FromArgb(228, 226, 236);
+                _pathBox.TabStop = true;
+                _browseBtn.Enabled = true;
             }
             finally
             {
@@ -1476,10 +1815,18 @@ namespace AniDeskInstaller
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && _logoImage != null)
+            if (disposing)
             {
-                _logoImage.Dispose();
-                _logoImage = null;
+                if (_logoImage != null)
+                {
+                    _logoImage.Dispose();
+                    _logoImage = null;
+                }
+                if (_pathTip != null)
+                {
+                    _pathTip.Dispose();
+                    _pathTip = null;
+                }
             }
             base.Dispose(disposing);
         }
