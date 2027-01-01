@@ -1259,9 +1259,10 @@ handle("listImport:pickFile", async (defaultStatus) => {
   }
 });
 
-handle("listImport:parseText", (rawText, defaultStatus) => {
+handle("listImport:parseText", (rawText, defaultStatus, fileName) => {
   try {
-    const res = listImport.parseImportContent(rawText, 'pasted.txt', Number(defaultStatus) || 3);
+    const safeName = typeof fileName === "string" && fileName.trim() ? fileName.trim().slice(0, 120) : "pasted.txt";
+    const res = listImport.parseImportContent(rawText, safeName, Number(defaultStatus) || 3);
     return { ok: true, ...res };
   } catch (err) {
     return { ok: false, error: err?.message || "Не удалось распознать список" };
@@ -1274,5 +1275,14 @@ handle("listImport:saveReport", async (lines) => {
     return { ok: true, ...res };
   } catch (err) {
     return { ok: false, error: err?.message || "Не удалось сохранить файл" };
+  }
+});
+
+handle("listImport:enrichLib", async (slug, libKind) => {
+  try {
+    const data = await listImport.enrichLibMetadata(slug, libKind);
+    return data ? { ok: true, ...data } : { ok: false };
+  } catch {
+    return { ok: false };
   }
 });

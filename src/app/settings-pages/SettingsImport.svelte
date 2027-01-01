@@ -51,7 +51,7 @@
 
     $: currentSource = SOURCES.find((s) => s.id === selectedSource) || SOURCES[0];
     $: activeScript = EXPORT_SCRIPTS[selectedSource] || null;
-    $: filteredSourceCount = sourceItems.filter((it) => enabledStatuses[it.status]).length;
+    $: filteredSourceCount = sourceItems.filter((it) => enabledStatuses[it.status] || (it.status === 0 && transferFavorites && it.favorite)).length;
     $: selectedRows = rows.filter((r) => r.checked && r.release && !(skipExisting && r.alreadyInList));
     $: matchedHighCount = rows.filter((r) => r.confidence === "high").length;
     $: matchedMedCount = rows.filter((r) => r.confidence === "medium").length;
@@ -145,7 +145,7 @@
         loadingSource = true;
         try {
             const raw = await file.text();
-            const res = await window.listImport.parseText(raw, defaultStatus);
+            const res = await window.listImport.parseText(raw, defaultStatus, file.name);
             if (destroyed) return;
             if (!res?.ok) {
                 errorMessage = res?.error || "Не удалось разобрать файл.";
@@ -195,7 +195,29 @@
     }
 
     async function searchAnixartForItem(item) {
-        const queries = [item.titleRu, item.titleOrig].filter(Boolean);
+        let enriched = item;
+        if (item.slug && !item.titleEng && window.listImport?.enrichLib) {
+            const extra = await window.listImport.enrichLib(item.slug, item.libKind).catch(() => null);
+            if (extra?.ok) {
+                enriched = {
+                    ...item,
+                    titleRu: item.titleRu || extra.titleRu || "",
+                    titleEng: extra.titleEng || item.titleEng || "",
+                    titleOrig: extra.titleOrig || item.titleOrig || "",
+                    altTitles: Array.from(new Set([...(item.altTitles || []), ...(extra.altTitles || [])])).slice(0, 10),
+                    year: item.year || extra.year || null,
+                };
+            }
+        }
+
+        const extraAlts = (enriched.altTitles || [])
+            .filter((t) => /[a-zа-яё]/i.test(t))
+            .slice(0, 2);
+        const queries = Array.from(new Set(
+            [enriched.titleRu, enriched.titleEng, enriched.titleOrig, ...extraAlts]
+                .filter(Boolean)
+                .map((q) => String(q).trim())
+        ));
         const collected = [];
         const seenIds = new Set();
 
@@ -209,12 +231,12 @@
                         collected.push(rel);
                     }
                 }
-                const prelim = matchReleaseCandidate(item, collected);
-                if (prelim.confidence === "high") return prelim;
+                const prelim = matchReleaseCandidate(enriched, collected);
+                if (prelim.confidence === "high") return { ...prelim, item: enriched };
             } catch {}
             await sleep(140);
         }
-        return matchReleaseCandidate(item, collected);
+        return { ...matchReleaseCandidate(enriched, collected), item: enriched };
     }
 
     async function handleMatchAll() {
@@ -223,7 +245,7 @@
             errorMessage = "Войдите в аккаунт Anixart, чтобы искать и переносить тайтлы.";
             return;
         }
-        const targets = sourceItems.filter((it) => enabledStatuses[it.status]);
+        const targets = sourceItems.filter((it) => enabledStatuses[it.status] || (it.status === 0 && transferFavorites && it.favorite));
         if (!targets.length) {
             errorMessage = "Выберите хотя бы один статус для переноса.";
             return;
@@ -248,7 +270,7 @@
             const alreadyInList = Boolean(match.release && Number(match.release.profile_list_status) > 0);
             built.push({
                 id: `${i}-${item.displayTitle}`,
-                item,
+                item: match.item || item,
                 release: match.release,
                 confidence: match.confidence,
                 score: match.score,
@@ -305,13 +327,17 @@
 
             let ok = false;
             try {
-                let res = await anixApi.profileList.add(row.release.id, row.item.status);
-                if (res?.code !== 0) {
-                    await sleep(450);
-                    res = await anixApi.profileList.add(row.release.id, row.item.status);
+                if (row.item.status >= 1 && row.item.status <= 5) {
+                    let res = await anixApi.profileList.add(row.release.id, row.item.status);
+                    if (res?.code !== 0) {
+                        await sleep(450);
+                        res = await anixApi.profileList.add(row.release.id, row.item.status);
+                    }
+                    ok = res?.code === 0;
+                    if (ok) added++;
+                } else {
+                    ok = true;
                 }
-                ok = res?.code === 0;
-                if (ok) added++;
 
                 if (ok && transferFavorites && row.item.favorite && !row.release.is_favorite) {
                     const favRes = await anixApi.favorite.add(row.release.id).catch(() => null);
@@ -582,7 +608,10 @@
                             <div class="match-info">
                                 <div class="match-source">
                                     <strong>{row.item.displayTitle}</strong>
-                                    {#if row.item.year}<span class="muted">({row.item.year})</span>{/if}
+                                    {#if row.item.titleEng || row.item.titleOrig}
+                                        <span class="muted">({row.item.titleEng || row.item.titleOrig})</span>
+                                    {/if}
+                                    {#if row.item.year}<span class="muted">[{row.item.year}]</span>{/if}
                                     <span class="st-chip" style="--st-color: {IMPORT_STATUS_META[row.item.status]?.color}">
                                         {IMPORT_STATUS_META[row.item.status]?.label}
                                     </span>

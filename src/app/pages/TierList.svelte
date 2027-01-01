@@ -29,6 +29,7 @@
                         color: /^#[0-9a-fA-F]{6}$/.test(t.color) ? t.color : "#ff7f7f",
                     })),
                     placements: typeof raw.placements === "object" && raw.placements !== null ? raw.placements : {},
+                    hiddenIds: Array.isArray(raw.hiddenIds) ? Array.from(new Set(raw.hiddenIds.map(Number).filter((n) => Number.isFinite(n) && n > 0))) : [],
                 };
             }
         } catch {
@@ -39,6 +40,7 @@
             source: "both",
             tiers: DEFAULT_TIERS.map((t) => ({ ...t })),
             placements: {},
+            hiddenIds: [],
         };
     }
 
@@ -47,6 +49,8 @@
     let source = saved.source; // "both" | "favorites" | "watched"
     let tiers = saved.tiers;
     let placements = saved.placements; // { [tierId]: number[] }
+    let hiddenIds = saved.hiddenIds; // number[]
+    let showHiddenPanel = false;
     let itemsById = new Map(); // id -> { id, title, image, year, grade, isFav, isWatched }
     let allIds = [];
 
@@ -57,6 +61,16 @@
     let dragFromTier = null; // tierId | "pool"
     let dragOverTier = null; // tierId | "pool"
     let dragOverItemId = null;
+    let dragActive = false; // true once pointer passes threshold
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragClientX = 0;
+    let dragClientY = 0;
+    let dragPendingId = null;
+    let dragPendingTier = null;
+    let dragGhostItem = null;
+    let autoScrollRaf = null;
+    let scrollContainer = null;
 
     let editingTierId = null;
     let quickMenu = null; // { id, x, y }
@@ -67,12 +81,12 @@
     let boardEl = null;
     const posterDataUrlCache = new Map();
 
-    function showToast(text, path = "") {
-        toast = { text, path };
+    function showToast(text, path = "", undoFn = null) {
+        toast = { text, path, undoFn };
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => {
             toast = null;
-        }, 4000);
+        }, undoFn ? 6000 : 4000);
     }
 
     function persist() {
@@ -84,6 +98,7 @@
                     source,
                     tiers,
                     placements,
+                    hiddenIds,
                 })
             );
         } catch {
@@ -171,12 +186,13 @@
             itemsById = map;
             allIds = Array.from(map.keys());
 
-            // Ensure every tier has an array entry
+            // Ensure every tier has an array entry and excludes hidden items
+            const hiddenLookup = new Set(hiddenIds);
             const nextPlacements = {};
             const tierIdSet = new Set(tiers.map((t) => t.id));
             for (const t of tiers) {
                 const arr = Array.isArray(placements[t.id]) ? placements[t.id] : [];
-                nextPlacements[t.id] = arr.filter((id) => map.has(Number(id))).map(Number);
+                nextPlacements[t.id] = arr.map(Number).filter((id) => map.has(id) && !hiddenLookup.has(id));
             }
             // Keep clean even if a tier was removed
             for (const k of Object.keys(nextPlacements)) {
@@ -198,6 +214,10 @@
         loadLists();
     }
 
+    $: hiddenSet = new Set(hiddenIds);
+    $: visibleCount = allIds.filter((id) => !hiddenSet.has(id)).length;
+    $: hiddenItems = hiddenIds.map((id) => itemsById.get(id)).filter(Boolean);
+
     $: placedSet = (() => {
         const set = new Set();
         for (const t of tiers) {
@@ -210,7 +230,7 @@
         const q = poolSearch.trim().toLowerCase();
         const result = [];
         for (const id of allIds) {
-            if (placedSet.has(id)) continue;
+            if (placedSet.has(id) || hiddenSet.has(id)) continue;
             const item = itemsById.get(id);
             if (!item) continue;
             if (q && !item.title.toLowerCase().includes(q)) continue;
@@ -218,6 +238,50 @@
         }
         return result;
     })();
+
+    function hideItem(itemId) {
+        const id = Number(itemId);
+        if (!Number.isFinite(id) || id <= 0) return;
+        let prevTierId = null;
+        let prevIndex = -1;
+        const nextPlacements = {};
+        for (const t of tiers) {
+            const arr = placements[t.id] || [];
+            const idx = arr.indexOf(id);
+            if (idx >= 0) {
+                prevTierId = t.id;
+                prevIndex = idx;
+            }
+            nextPlacements[t.id] = arr.filter((x) => x !== id);
+        }
+        placements = nextPlacements;
+        if (!hiddenIds.includes(id)) {
+            hiddenIds = [...hiddenIds, id];
+        }
+        persist();
+        const title = itemsById.get(id)?.title || "Аниме";
+        showToast(`«${title}» удалено из тир-листа`, "", () => restoreHiddenItem(id, prevTierId, prevIndex));
+    }
+
+    function restoreHiddenItem(itemId, prevTierId = null, prevIndex = -1) {
+        const id = Number(itemId);
+        hiddenIds = hiddenIds.filter((x) => x !== id);
+        if (prevTierId && Object.hasOwn(placements, prevTierId)) {
+            const arr = [...(placements[prevTierId] || [])].filter((x) => x !== id);
+            if (prevIndex >= 0 && prevIndex <= arr.length) arr.splice(prevIndex, 0, id);
+            else arr.push(id);
+            placements = { ...placements, [prevTierId]: arr };
+        }
+        persist();
+        if (toast?.undoFn) toast = null;
+    }
+
+    function restoreAllHidden() {
+        hiddenIds = [];
+        showHiddenPanel = false;
+        persist();
+        showToast("Все скрытые аниме возвращены в список");
+    }
 
     function moveItem(itemId, targetTierId, beforeItemId = null) {
         const id = Number(itemId);
@@ -243,53 +307,161 @@
         persist();
     }
 
-    function onDragStart(e, itemId, fromTier) {
-        dragItemId = Number(itemId);
-        dragFromTier = fromTier;
-        if (e.dataTransfer) {
-            e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("text/plain", String(itemId));
-        }
-        quickMenu = null;
+    function getScrollContainer() {
+        if (scrollContainer && document.body.contains(scrollContainer)) return scrollContainer;
+        scrollContainer = document.getElementById("viewport") || document.scrollingElement || document.documentElement;
+        return scrollContainer;
     }
 
-    function onDragEnd() {
-        dragItemId = null;
-        dragFromTier = null;
+    function updateDropTargetAt(x, y) {
+        if (!dragActive) return;
+        const el = document.elementFromPoint(x, y);
+        if (!el) {
+            dragOverTier = null;
+            dragOverItemId = null;
+            return;
+        }
+        const cardEl = el.closest?.(".tl-card[data-tier-id]");
+        if (cardEl) {
+            const tierId = cardEl.getAttribute("data-tier-id");
+            const targetId = Number(cardEl.getAttribute("data-item-id"));
+            dragOverTier = tierId || null;
+            dragOverItemId = tierId && tierId !== "pool" && Number.isFinite(targetId) && targetId !== dragItemId ? targetId : null;
+            return;
+        }
+        const rowEl = el.closest?.("[data-tier-id]");
+        if (rowEl) {
+            dragOverTier = rowEl.getAttribute("data-tier-id") || null;
+            dragOverItemId = null;
+            return;
+        }
         dragOverTier = null;
         dragOverItemId = null;
     }
 
-    function onRowDragOver(e, tierId) {
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-        dragOverTier = tierId;
-    }
-
-    function onRowDrop(e, tierId) {
-        e.preventDefault();
-        const id = dragItemId ?? Number(e.dataTransfer?.getData("text/plain"));
-        if (Number.isFinite(id) && id > 0) {
-            moveItem(id, tierId, dragOverItemId);
+    function autoScrollTick() {
+        if (!dragActive) {
+            autoScrollRaf = null;
+            return;
         }
-        onDragEnd();
-    }
-
-    function onCardDragOver(e, tierId, targetId) {
-        e.preventDefault();
-        e.stopPropagation();
-        dragOverTier = tierId;
-        dragOverItemId = Number(targetId);
-    }
-
-    function onCardDrop(e, tierId, targetId) {
-        e.preventDefault();
-        e.stopPropagation();
-        const id = dragItemId ?? Number(e.dataTransfer?.getData("text/plain"));
-        if (Number.isFinite(id) && id > 0) {
-            moveItem(id, tierId, targetId);
+        const scroller = getScrollContainer();
+        if (scroller) {
+            const rect = scroller === document.documentElement || scroller === document.body
+                ? { top: 0, bottom: window.innerHeight }
+                : scroller.getBoundingClientRect();
+            const edge = 84;
+            let delta = 0;
+            if (dragClientY < rect.top + edge) {
+                const factor = Math.max(0, Math.min(1, (rect.top + edge - dragClientY) / edge));
+                delta = -Math.round(6 + factor * 18);
+            } else if (dragClientY > rect.bottom - edge) {
+                const factor = Math.max(0, Math.min(1, (dragClientY - (rect.bottom - edge)) / edge));
+                delta = Math.round(6 + factor * 18);
+            }
+            if (delta !== 0) {
+                const prev = scroller.scrollTop;
+                scroller.scrollTop += delta;
+                if (scroller.scrollTop !== prev) {
+                    updateDropTargetAt(dragClientX, dragClientY);
+                }
+            }
         }
-        onDragEnd();
+        autoScrollRaf = requestAnimationFrame(autoScrollTick);
+    }
+
+    function startDragListeners() {
+        window.addEventListener("pointermove", onWindowPointerMove, { passive: true });
+        window.addEventListener("pointerup", onWindowPointerUp);
+        window.addEventListener("pointercancel", onWindowPointerCancel);
+        window.addEventListener("wheel", onWindowWheel, { passive: false, capture: true });
+        window.addEventListener("keydown", onWindowKeyDown);
+        window.addEventListener("blur", resetDragState);
+    }
+
+    function stopDragListeners() {
+        window.removeEventListener("pointermove", onWindowPointerMove);
+        window.removeEventListener("pointerup", onWindowPointerUp);
+        window.removeEventListener("pointercancel", onWindowPointerCancel);
+        window.removeEventListener("wheel", onWindowWheel, { capture: true });
+        window.removeEventListener("keydown", onWindowKeyDown);
+        window.removeEventListener("blur", resetDragState);
+    }
+
+    function resetDragState() {
+        stopDragListeners();
+        if (autoScrollRaf != null) {
+            cancelAnimationFrame(autoScrollRaf);
+            autoScrollRaf = null;
+        }
+        document.body.classList.remove("tl-dragging-body");
+        dragPendingId = null;
+        dragPendingTier = null;
+        dragActive = false;
+        dragItemId = null;
+        dragFromTier = null;
+        dragOverTier = null;
+        dragOverItemId = null;
+        dragGhostItem = null;
+    }
+
+    function onCardPointerDown(e, itemId, fromTier) {
+        if (e.button !== 0) return;
+        if (e.target?.closest?.(".tl-card-remove")) return;
+        e.preventDefault();
+        dragPendingId = Number(itemId);
+        dragPendingTier = fromTier;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        dragClientX = e.clientX;
+        dragClientY = e.clientY;
+        quickMenu = null;
+        startDragListeners();
+    }
+
+    function onWindowPointerMove(e) {
+        dragClientX = e.clientX;
+        dragClientY = e.clientY;
+        if (!dragActive) {
+            if (dragPendingId == null) return;
+            const dist = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+            if (dist < 5) return;
+            dragActive = true;
+            dragItemId = dragPendingId;
+            dragFromTier = dragPendingTier;
+            dragGhostItem = itemsById.get(dragItemId) || null;
+            document.body.classList.add("tl-dragging-body");
+            if (autoScrollRaf == null) {
+                autoScrollRaf = requestAnimationFrame(autoScrollTick);
+            }
+        }
+        updateDropTargetAt(e.clientX, e.clientY);
+    }
+
+    function onWindowWheel(e) {
+        if (!dragActive) return;
+        const scroller = getScrollContainer();
+        if (!scroller) return;
+        e.preventDefault();
+        const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? window.innerHeight : 1;
+        scroller.scrollTop += e.deltaY * unit;
+        updateDropTargetAt(dragClientX, dragClientY);
+    }
+
+    function onWindowKeyDown(e) {
+        if (e.key === "Escape" && (dragActive || dragPendingId != null)) {
+            resetDragState();
+        }
+    }
+
+    function onWindowPointerUp() {
+        if (dragActive && dragItemId != null && dragOverTier) {
+            moveItem(dragItemId, dragOverTier, dragOverItemId);
+        }
+        resetDragState();
+    }
+
+    function onWindowPointerCancel() {
+        resetDragState();
     }
 
     function openQuickMenu(e, itemId) {
@@ -611,6 +783,7 @@
     });
 
     onDestroy(() => {
+        resetDragState();
         window.removeEventListener("click", onGlobalClick);
         clearTimeout(toastTimer);
     });
@@ -683,6 +856,19 @@
         {#if toast}
             <div class="tl-toast flex-row">
                 <span>{toast.text}</span>
+                {#if toast.undoFn}
+                    <button
+                        type="button"
+                        class="tl-toast-btn"
+                        onclick={() => {
+                            const fn = toast.undoFn;
+                            toast = null;
+                            fn?.();
+                        }}
+                    >
+                        Отменить
+                    </button>
+                {/if}
                 {#if toast.path}
                     <button
                         type="button"
@@ -709,10 +895,8 @@
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div
                     class="tl-row flex-row"
-                    class:tl-row-dragover={dragOverTier === tier.id}
-                    ondragover={(e) => onRowDragOver(e, tier.id)}
-                    ondragleave={() => { if (dragOverTier === tier.id) dragOverTier = null; }}
-                    ondrop={(e) => onRowDrop(e, tier.id)}
+                    class:tl-row-dragover={dragActive && dragOverTier === tier.id}
+                    data-tier-id={tier.id}
                 >
                     <div class="tl-label-cell" style="background: {tier.color};">
                         {#if editingTierId === tier.id}
@@ -743,13 +927,12 @@
                             {#if item}
                                 <div
                                     class="tl-card"
-                                    class:tl-card-drop-before={dragOverTier === tier.id && dragOverItemId === id}
-                                    draggable="true"
+                                    class:tl-card-dragging={dragActive && dragItemId === item.id}
+                                    class:tl-card-drop-before={dragActive && dragOverTier === tier.id && dragOverItemId === id}
+                                    data-tier-id={tier.id}
+                                    data-item-id={item.id}
                                     title={item.title}
-                                    ondragstart={(e) => onDragStart(e, item.id, tier.id)}
-                                    ondragend={onDragEnd}
-                                    ondragover={(e) => onCardDragOver(e, tier.id, item.id)}
-                                    ondrop={(e) => onCardDrop(e, tier.id, item.id)}
+                                    onpointerdown={(e) => onCardPointerDown(e, item.id, tier.id)}
                                     oncontextmenu={(e) => openQuickMenu(e, item.id)}
                                 >
                                     <img
@@ -835,23 +1018,58 @@
 
         <div class="tl-pool-header flex-row">
             <span class="tl-pool-title">
-                Не распределено: <b>{poolItems.length}</b> / {allIds.length}
+                Не распределено: <b>{poolItems.length}</b> / {visibleCount}
             </span>
-            <input
-                type="search"
-                class="tl-pool-search"
-                placeholder="Поиск по списку..."
-                bind:value={poolSearch}
-            />
+            <div class="tl-pool-right flex-row">
+                {#if hiddenItems.length > 0}
+                    <button
+                        type="button"
+                        class="tl-btn"
+                        onclick={() => (showHiddenPanel = !showHiddenPanel)}
+                    >
+                        {showHiddenPanel ? "Скрыть удалённые" : `Удалённые (${hiddenItems.length})`}
+                    </button>
+                {/if}
+                <input
+                    type="search"
+                    class="tl-pool-search"
+                    placeholder="Поиск по списку..."
+                    bind:value={poolSearch}
+                />
+            </div>
         </div>
+
+        {#if showHiddenPanel && hiddenItems.length > 0}
+            <div class="tl-hidden-panel flex-column">
+                <div class="tl-hidden-head flex-row">
+                    <span>Удалённые из тир-листа ({hiddenItems.length})</span>
+                    <button type="button" class="tl-btn" onclick={restoreAllHidden}>
+                        Вернуть все
+                    </button>
+                </div>
+                <div class="tl-hidden-list flex-row">
+                    {#each hiddenItems as hItem (hItem.id)}
+                        <div class="tl-hidden-chip flex-row">
+                            <span class="tl-hidden-name">{hItem.title}</span>
+                            <button
+                                type="button"
+                                class="tl-hidden-restore"
+                                title="Вернуть в список"
+                                onclick={() => restoreHiddenItem(hItem.id)}
+                            >
+                                Вернуть
+                            </button>
+                        </div>
+                    {/each}
+                </div>
+            </div>
+        {/if}
 
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
             class="tl-pool"
-            class:tl-row-dragover={dragOverTier === "pool"}
-            ondragover={(e) => onRowDragOver(e, "pool")}
-            ondragleave={() => { if (dragOverTier === "pool") dragOverTier = null; }}
-            ondrop={(e) => onRowDrop(e, "pool")}
+            class:tl-row-dragover={dragActive && dragOverTier === "pool"}
+            data-tier-id="pool"
         >
             {#if loading}
                 <div class="tl-pool-empty">Загружаю избранные и просмотренные аниме...</div>
@@ -867,10 +1085,11 @@
                 {#each poolItems as item (item.id)}
                     <div
                         class="tl-card"
-                        draggable="true"
+                        class:tl-card-dragging={dragActive && dragItemId === item.id}
+                        data-tier-id="pool"
+                        data-item-id={item.id}
                         title={item.title}
-                        ondragstart={(e) => onDragStart(e, item.id, "pool")}
-                        ondragend={onDragEnd}
+                        onpointerdown={(e) => onCardPointerDown(e, item.id, "pool")}
                         oncontextmenu={(e) => openQuickMenu(e, item.id)}
                     >
                         <img
@@ -880,12 +1099,36 @@
                             decoding="async"
                             draggable="false"
                         />
+                        <button
+                            type="button"
+                            class="tl-card-remove tl-card-delete"
+                            title="Удалить из тир-листа"
+                            onclick={(e) => {
+                                e.stopPropagation();
+                                hideItem(item.id);
+                            }}
+                        >
+                            ×
+                        </button>
                         <span class="tl-card-caption">{item.title}</span>
                     </div>
                 {/each}
             {/if}
         </div>
     </div>
+
+    {#if dragActive && dragGhostItem}
+        <div
+            class="tl-drag-ghost"
+            style="left: {dragClientX}px; top: {dragClientY}px;"
+        >
+            <img
+                src={dragGhostItem.image || "./assets/images/no_image.jpg"}
+                alt=""
+                draggable="false"
+            />
+        </div>
+    {/if}
 
     {#if quickMenu}
         {@const qItem = itemsById.get(quickMenu.id)}
@@ -920,6 +1163,17 @@
                 }}
             >
                 Убрать из тиров
+            </button>
+            <button
+                type="button"
+                class="tl-qm-action tl-qm-danger"
+                onclick={() => {
+                    const id = quickMenu.id;
+                    quickMenu = null;
+                    hideItem(id);
+                }}
+            >
+                Удалить из тир-листа
             </button>
             <button
                 type="button"
@@ -1250,6 +1504,38 @@
         z-index: 2;
     }
 
+    .tl-card-dragging {
+        opacity: 0.35;
+        transform: scale(0.96);
+    }
+
+    .tl-drag-ghost {
+        position: fixed;
+        z-index: 9999;
+        width: 78px;
+        height: 110px;
+        border-radius: 10px;
+        overflow: hidden;
+        pointer-events: none;
+        transform: translate(-50%, -50%) scale(1.06);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 0 2px rgba(var(--accent-rgb, 255, 58, 108), 0.75);
+        opacity: 0.94;
+        background: #23232b;
+    }
+
+    .tl-drag-ghost img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    :global(body.tl-dragging-body),
+    :global(body.tl-dragging-body *) {
+        cursor: grabbing !important;
+        user-select: none !important;
+    }
+
     .tl-card-drop-before {
         border-left: 3px solid var(--slider-button-active-color, #cc2e56);
     }
@@ -1303,6 +1589,81 @@
 
     .tl-card:hover .tl-card-remove {
         opacity: 1;
+    }
+
+    .tl-card-remove:hover {
+        background: rgba(0, 0, 0, 0.92);
+    }
+
+    .tl-card-delete:hover {
+        background: rgba(210, 42, 62, 0.95);
+    }
+
+    .tl-pool-right {
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+
+    .tl-hidden-panel {
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--alt-background-color);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .tl-hidden-head {
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--secondary-text-color);
+    }
+
+    .tl-hidden-list {
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .tl-hidden-chip {
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px 4px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 12px;
+    }
+
+    .tl-hidden-name {
+        max-width: 220px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .tl-hidden-restore {
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .tl-hidden-restore:hover {
+        background: rgba(var(--accent-rgb, 255, 58, 108), 0.75);
+    }
+
+    .tl-qm-danger {
+        color: #ff9c9c;
+        background: rgba(190, 20, 20, 0.22);
+    }
+
+    .tl-qm-danger:hover {
+        background: rgba(210, 42, 62, 0.38);
     }
 
     .tl-quick-menu {

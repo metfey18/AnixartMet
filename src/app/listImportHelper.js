@@ -1,4 +1,5 @@
 export const IMPORT_STATUS_META = {
+    0: { label: "Избранное", color: "#f43f5e" },
     1: { label: "Смотрю", color: "#3b82f6" },
     2: { label: "В планах", color: "#a855f7" },
     3: { label: "Просмотрено", color: "#22c55e" },
@@ -93,12 +94,19 @@ export function matchReleaseCandidate(item, candidates) {
         return { release: null, confidence: "none", score: 0 };
     }
 
-    const wantTitles = [item.titleRu, item.titleOrig].filter(Boolean);
+    const wantTitles = Array.from(new Set(
+        [item.titleRu, item.titleEng, item.titleOrig, ...(Array.isArray(item.altTitles) ? item.altTitles : [])]
+            .filter(Boolean)
+            .map((t) => String(t).trim())
+    ));
     let best = null;
     let bestScore = -999;
 
     for (const rel of candidates) {
-        const candTitles = [rel.title_ru, rel.title_original, rel.title_alt].filter(Boolean);
+        const altParts = typeof rel.title_alt === "string"
+            ? rel.title_alt.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+            : [];
+        const candTitles = [rel.title_ru, rel.title_original, ...altParts].filter(Boolean);
         let relScore = 0;
         for (const w of wantTitles) {
             for (const c of candTitles) {
@@ -134,26 +142,56 @@ export const EXPORT_SCRIPTS = {
         name: "AnimeLib / MangaLib",
         steps: [
             "Откройте страницу своих закладок на anilib.me, animelib.org или mangalib.me (нужно быть авторизованным).",
-            "Нажмите F12 → вкладка Console, вставьте скрипт ниже и нажмите Enter.",
-            "Дождитесь окончания прохода по вкладкам — браузер сам скачает lib-export.json. Перетащите его сюда!",
+            "Нажмите F12 → вкладка Console. Если браузер запрещает вставку — сначала вручную напишите allow pasting и нажмите Enter.",
+            "Вставьте скрипт (Ctrl+V → Enter). Он сам подтянет английские и оригинальные названия через API и скачает lib-export.json!",
         ],
         code: `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const clean = (s) => String(s || "").replace(/\\s+/g, " ").trim();
   const normStatus = (t) => clean(t).replace(/\\d+\\s*$/, "").trim();
-  const knownTabs = ["Смотрю", "Читаю", "В планах", "Запланировано", "Буду читать", "Просмотрено", "Прочитано", "Отложено", "Брошено", "Любимые", "Пересматриваю", "Перечитываю"];
+  const knownTabs = ["Смотрю", "Читаю", "В планах", "Запланировано", "Буду читать", "Буду смотреть", "Посмотреть позже", "Просмотрено", "Прочитано", "Отложено", "Брошено", "Пересматриваю", "Перечитываю", "Любимые"];
+  const slugToTitle = (slug) => clean(String(slug || "").replace(/^\\d+--/, "").replace(/-(anime|manga|ranobe)$/i, "").replace(/[-_]+/g, " "));
+  const isFavTab = (label) => /любим|избран/i.test(label);
+  const statusFromUrl = () => {
+    const s = new URLSearchParams(location.search).get("status");
+    return ({ "1": "Смотрю", "2": "В планах", "3": "Просмотрено", "4": "Брошено", "5": "Любимые", "6": "Пересматриваю", "7": "Отложено" })[s] || "";
+  };
   const findTabs = () => {
-    const els = Array.from(document.querySelectorAll('.menu-item, .tabs-item, [role="tab"], a[href*="status="], button'));
+    const els = Array.from(document.querySelectorAll('.menu-item, .tabs-item, [role="tab"], a[href*="status="]'));
     const found = [];
     const seen = new Set();
     for (const el of els) {
-      const label = normStatus(el.querySelector('.menu-item__text, .tabs-item__inner')?.textContent || el.textContent);
-      if (knownTabs.includes(label) && !seen.has(label) && el.offsetParent !== null) {
-        seen.add(label);
-        found.push({ el, label });
+      if (el.offsetParent === null) continue;
+      const rawText = el.querySelector('.menu-item__text, .tabs-item__inner')?.textContent || el.textContent;
+      const label = normStatus(rawText);
+      if (!knownTabs.includes(label) || seen.has(label)) continue;
+      seen.add(label);
+      const countMatch = /(\\d+)\\s*$/.exec(clean(rawText));
+      found.push({ el, label, expected: countMatch ? Number(countMatch[1]) : null });
+    }
+    // Always process real watch/read status tabs FIRST and "Любимые" LAST
+    // so "Любимые" only sets favorite=true without overwriting "В планах"!
+    return found.sort((a, b) => Number(isFavTab(a.label)) - Number(isFavTab(b.label)));
+  };
+  const isTabActive = (el) => el.classList.contains('is-active') || el.classList.contains('active') || el.getAttribute('aria-selected') === 'true';
+  const getFingerprint = () => {
+    const links = Array.from(document.querySelectorAll('a[href*="/anime/"], a[href*="/manga/"], a[href*="/ranobe/"]'))
+      .map((a) => a.getAttribute("href") || "")
+      .filter((h) => !/\\/(user|team|chapter|watch|read|episodes|characters|reviews)\\b/i.test(h))
+      .slice(0, 6);
+    return links.join("|");
+  };
+  const waitForTabUpdate = async (el, prevFp, expectedCount) => {
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      await sleep(250);
+      const curFp = getFingerprint();
+      if (isTabActive(el) && ((curFp && curFp !== prevFp) || expectedCount === 0)) {
+        await sleep(450);
+        return;
       }
     }
-    return found;
+    await sleep(600);
   };
   const collectCards = (statusLabel) => {
     const map = new Map();
@@ -161,18 +199,28 @@ export const EXPORT_SCRIPTS = {
     for (const a of links) {
       const href = a.getAttribute("href") || "";
       if (/\\/(user|team|chapter|watch|read|episodes|characters|reviews)\\b/i.test(href)) continue;
+      const m = /\\/(anime|manga|ranobe)\\/([^/?#]+)/i.exec(href);
+      const libKind = m ? (m[1].toLowerCase() === "anime" ? "anime" : "manga") : "";
+      const slug = m ? decodeURIComponent(m[2]) : "";
+      if (!slug || /^(catalog|bookmarks|list|search|new|top|updates|collections|create|genres|tags)$/i.test(slug)) continue;
       const card = a.closest('[class*="card"], [class*="item"], [class*="row"], article, li') || a;
       const titleEl = card.querySelector('[class*="name"], [class*="title"], h3, h4') || a;
       const title = clean(titleEl?.textContent || a.getAttribute("title") || "");
       if (!title || title.length < 2) continue;
       const origEl = card.querySelector('[class*="orig"], [class*="eng"], [class*="alt"], [class*="sub"]');
       const orig = clean(origEl?.textContent || "");
-      const key = href.split("?")[0] || title.toLowerCase();
+      const fallbackEn = slugToTitle(slug);
+      const key = (libKind + ":" + slug) || href.split("?")[0] || title.toLowerCase();
       if (!map.has(key)) {
         map.set(key, {
           title_ru: /[а-яё]/i.test(title) ? title : "",
-          title_orig: /[а-яё]/i.test(title) ? (orig && orig !== title ? orig : "") : title,
+          title_eng: "",
+          title_orig: /[а-яё]/i.test(title) ? ((orig && orig !== title) ? orig : fallbackEn) : title,
+          alt_titles: [],
+          slug,
+          lib_kind: libKind,
           status: statusLabel,
+          favorite: isFavTab(statusLabel),
           source: "lib",
         });
       }
@@ -180,6 +228,8 @@ export const EXPORT_SCRIPTS = {
     return Array.from(map.values());
   };
   const scrollAll = async () => {
+    window.scrollTo(0, 0);
+    await sleep(150);
     let same = 0, last = 0;
     for (let i = 0; i < 25 && same < 3; i++) {
       window.scrollTo(0, document.body.scrollHeight);
@@ -189,34 +239,87 @@ export const EXPORT_SCRIPTS = {
     }
   };
   const tabs = findTabs();
-  const out = [];
+  const byKey = new Map();
+  const tabSummary = {};
+  const addBatch = (batch, label) => {
+    let addedNew = 0;
+    for (const it of batch) {
+      const k = (it.lib_kind && it.slug) ? (it.lib_kind + ":" + it.slug) : (it.title_ru || it.title_orig).toLowerCase();
+      const prev = byKey.get(k);
+      if (!prev) {
+        byKey.set(k, it);
+        addedNew++;
+      } else if (isFavTab(label)) {
+        prev.favorite = true;
+      }
+    }
+    tabSummary[label] = batch.length + (addedNew !== batch.length ? " (уникальных новых: " + addedNew + ")" : "");
+  };
   if (tabs.length) {
     for (const t of tabs) {
       console.log("[AnixartMet] Собираю вкладку:", t.label);
-      t.el.click();
-      await sleep(1100);
+      const prevFp = getFingerprint();
+      if (!isTabActive(t.el)) {
+        t.el.click();
+        await waitForTabUpdate(t.el, prevFp, t.expected);
+      } else {
+        await sleep(300);
+      }
+      if (t.expected === 0) { tabSummary[t.label] = 0; continue; }
       await scrollAll();
-      out.push(...collectCards(t.label));
+      addBatch(collectCards(t.label), t.label);
     }
   } else {
-    console.log("[AnixartMet] Вкладки не найдены, собираю текущую страницу...");
+    const activeEl = document.querySelector('.menu-item.is-active, .tabs-item.is-active, [aria-selected="true"]');
+    const guessed = normStatus(activeEl?.querySelector('.menu-item__text, .tabs-item__inner')?.textContent || activeEl?.textContent || "") || statusFromUrl();
+    const label = knownTabs.includes(guessed) ? guessed : "В планах";
+    console.log("[AnixartMet] Вкладки не найдены, собираю текущую страницу как:", label);
     await scrollAll();
-    out.push(...collectCards("Просмотрено"));
+    addBatch(collectCards(label), label);
   }
-  const blob = new Blob([JSON.stringify({ source: "lib", items: out }, null, 2)], { type: "application/json;charset=utf-8" });
+  console.log("[AnixartMet] Итог по вкладкам:", tabSummary);
+  const items = Array.from(byKey.values());
+  console.log("[AnixartMet] Подтягиваю английские и оригинальные названия (" + items.length + " шт.)...");
+  for (let i = 0; i < items.length; i += 3) {
+    const batch = items.slice(i, i + 3);
+    await Promise.all(batch.map(async (it) => {
+      if (!it.slug) return;
+      const apiKind = it.lib_kind === "anime" ? "anime" : "manga";
+      const siteId = apiKind === "anime" ? "5" : (location.hostname.includes("ranobelib") ? "3" : "1");
+      try {
+        const res = await fetch("https://api.cdnlibs.org/api/" + apiKind + "/" + encodeURIComponent(it.slug) + "?fields[]=otherNames&fields[]=eng_name", {
+          headers: { "Accept": "application/json", "Site-Id": siteId }
+        });
+        if (!res.ok) return;
+        const d = (await res.json())?.data;
+        if (!d) return;
+        if (d.rus_name) it.title_ru = clean(d.rus_name);
+        if (d.eng_name) it.title_eng = clean(d.eng_name);
+        if (d.name) it.title_orig = clean(d.name);
+        if (Array.isArray(d.otherNames)) it.alt_titles = d.otherNames.map(clean).filter(Boolean).slice(0, 10);
+        const ym = /(19\\d{2}|20\\d{2})/.exec(String(d.releaseDateString || d.releaseDate || ""));
+        if (ym) it.year = Number(ym[1]);
+      } catch {}
+    }));
+    if ((i + 3) % 15 === 0 || i + 3 >= items.length) {
+      console.log("[AnixartMet] Прогресс названий:", Math.min(i + 3, items.length) + "/" + items.length);
+    }
+    await sleep(160);
+  }
+  const blob = new Blob([JSON.stringify({ source: "lib", items }, null, 2)], { type: "application/json;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "lib-export.json";
   a.click();
-  console.log("[AnixartMet] Готово! Собрано записей:", out.length);
+  console.log("[AnixartMet] Готово! Собрано записей:", items.length);
 })();`,
     },
     animego: {
         name: "AnimeGO",
         steps: [
             "Откройте свой список аниме в профиле на animego.org / animego.me (вкладка «Смотрю», «Просмотрено» или весь список).",
-            "Нажмите F12 → вкладка Console, вставьте скрипт ниже и нажмите Enter.",
-            "Браузер сам скачает animego-export.json. Перетащите его в окно импорта!",
+            "Нажмите F12 → вкладка Console. Если браузер запрещает вставку — сначала вручную напишите allow pasting и нажмите Enter.",
+            "Вставьте скрипт (Ctrl+V → Enter) — браузер сам скачает animego-export.json. Перетащите его в окно импорта!",
         ],
         code: `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

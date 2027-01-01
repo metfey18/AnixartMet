@@ -8,6 +8,7 @@ export const AVATAR_FRAMES = [
     { id: "eva", name: "Рей / NERV", badge: "EVA" },
     { id: "sakura", name: "Сакура", badge: "🌸" },
     { id: "cat_ears", name: "Неко-ушки", badge: "🐱" },
+    { id: "shark_maid", name: "Акула-горничная", badge: "🦈" },
     { id: "aurora", name: "Сияние", badge: "✨" },
     { id: "gold", name: "Золото", badge: "👑" },
     { id: "ice", name: "Иней", badge: "❄" },

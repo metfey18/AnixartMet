@@ -5,9 +5,10 @@ const { dialog } = require('electron');
 
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 12000;
-const USER_AGENT = 'AnixartMet/1.3.1 (https://github.com/metfey18/AnixartMet)';
+const USER_AGENT = 'AnixartMet/1.3.5 (https://github.com/metfey18/AnixartMet)';
 
 const STATUS_LABELS = {
+  0: 'Избранное',
   1: 'Смотрю',
   2: 'В планах',
   3: 'Просмотрено',
@@ -28,7 +29,7 @@ function normalizeStatus(raw, scheme = 'auto', defaultStatus = 3) {
       return { code, favorite: false, label: STATUS_LABELS[code] };
     }
     if (scheme === 'lib') {
-      if (num === 5) return { code: 3, favorite: true, label: STATUS_LABELS[3] };
+      if (num === 5) return { code: 0, favorite: true, label: STATUS_LABELS[0] };
       const libMap = { 1: 1, 2: 2, 3: 3, 4: 5, 6: 1, 7: 4 };
       const code = libMap[num] || defaultStatus;
       return { code, favorite: false, label: STATUS_LABELS[code] };
@@ -43,8 +44,19 @@ function normalizeStatus(raw, scheme = 'auto', defaultStatus = 3) {
   }
 
   const s = String(raw).toLowerCase().replace(/ё/g, 'е').trim();
+  // Check planned/future/negative patterns BEFORE "смотр"/"просмотр"
+  // so "Буду смотреть", "Посмотреть позже", "Не просмотрено" never misclassify.
+  if (/заплан|в планах|буду|позже|потом|хочу|планир|не просмотрен|не смотрю|plan|ptw|ptr|will watch|want to|planned|planning/.test(s)) {
+    return { code: 2, favorite: false, label: STATUS_LABELS[2] };
+  }
+  if (/отложен|пауз|на пауз|hold|paused/.test(s)) {
+    return { code: 4, favorite: false, label: STATUS_LABELS[4] };
+  }
+  if (/брошен|дроп|dropped/.test(s)) {
+    return { code: 5, favorite: false, label: STATUS_LABELS[5] };
+  }
   if (/любим|избран|favou?rite/.test(s)) {
-    return { code: 3, favorite: true, label: STATUS_LABELS[3] };
+    return { code: 0, favorite: true, label: STATUS_LABELS[0] };
   }
   if (/просмотр|прочитан|завершен|completed|finished|watched|\bread\b/.test(s)) {
     return { code: 3, favorite: false, label: STATUS_LABELS[3] };
@@ -54,15 +66,6 @@ function normalizeStatus(raw, scheme = 'auto', defaultStatus = 3) {
   }
   if (/смотр|читаю|в процессе|watching|reading|current/.test(s)) {
     return { code: 1, favorite: false, label: STATUS_LABELS[1] };
-  }
-  if (/заплан|в планах|буду|планир|plan|ptw|ptr|will watch|planned|planning/.test(s)) {
-    return { code: 2, favorite: false, label: STATUS_LABELS[2] };
-  }
-  if (/отложен|пауз|на пауз|hold|paused/.test(s)) {
-    return { code: 4, favorite: false, label: STATUS_LABELS[4] };
-  }
-  if (/брошен|дроп|dropped/.test(s)) {
-    return { code: 5, favorite: false, label: STATUS_LABELS[5] };
   }
 
   return { code: defaultStatus, favorite: false, label: STATUS_LABELS[defaultStatus] };
@@ -103,11 +106,37 @@ function extractYear(value) {
   return m ? Number(m[1]) : null;
 }
 
-function makeItem({ titleRu, titleOrig, year, status, favorite, score10, score5, episodes, source, scheme, defaultStatus }) {
+function cleanAltTitles(raw, excludeSet) {
+  let list = [];
+  if (Array.isArray(raw)) list = raw;
+  else if (typeof raw === 'string' && raw.trim()) list = raw.split(/\r?\n|\s*\|\s*/);
+  const out = [];
+  const seen = new Set(excludeSet);
+  for (const val of list) {
+    const cleaned = cleanTitle(val);
+    if (!cleaned || cleaned.length < 2) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+function makeItem({ titleRu, titleEng, titleOrig, altTitles, slug, libKind, year, status, favorite, score10, score5, episodes, source, scheme, defaultStatus }) {
   const cleanRu = cleanTitle(titleRu);
+  const cleanEng = cleanTitle(titleEng);
   const cleanOrig = cleanTitle(titleOrig);
-  const primaryTitle = cleanRu || cleanOrig;
+  const primaryTitle = cleanRu || cleanEng || cleanOrig;
   if (!primaryTitle || primaryTitle.length < 2) return null;
+
+  const dedupOrig = cleanOrig && cleanOrig.toLowerCase() !== cleanRu.toLowerCase() ? cleanOrig : '';
+  const dedupEng = cleanEng && cleanEng.toLowerCase() !== cleanRu.toLowerCase() && cleanEng.toLowerCase() !== dedupOrig.toLowerCase()
+    ? cleanEng
+    : '';
+  const excludeSet = new Set([cleanRu, dedupOrig, dedupEng].filter(Boolean).map((x) => x.toLowerCase()));
+  const cleanAlts = cleanAltTitles(altTitles, excludeSet);
 
   const st = normalizeStatus(status, scheme, defaultStatus);
   const sc = (score10 != null || score5 != null)
@@ -120,8 +149,12 @@ function makeItem({ titleRu, titleOrig, year, status, favorite, score10, score5,
 
   return {
     titleRu: cleanRu,
-    titleOrig: cleanOrig && cleanOrig.toLowerCase() !== cleanRu.toLowerCase() ? cleanOrig : '',
-    displayTitle: cleanRu || cleanOrig,
+    titleEng: dedupEng,
+    titleOrig: dedupOrig,
+    altTitles: cleanAlts,
+    slug: cleanTitle(slug).slice(0, 180),
+    libKind: libKind === 'manga' || libKind === 'anime' ? libKind : '',
+    displayTitle: cleanRu || cleanEng || cleanOrig,
     year: extractYear(year),
     status: st.code,
     statusLabel: st.label,
@@ -137,16 +170,29 @@ function dedupeItems(items) {
   const seen = new Map();
   for (const item of items) {
     if (!item) continue;
-    const key = `${(item.titleRu || item.titleOrig).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/gi, '')}|${item.year || ''}`;
+    const baseName = item.slug || (item.titleRu || item.titleEng || item.titleOrig).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/gi, '');
+    const key = `${baseName}|${item.year || ''}`;
     if (!key || key === '|') continue;
     const prev = seen.get(key);
     if (!prev) {
       seen.set(key, item);
     } else {
-      // Merge richer info (favorite/score/original title)
+      // Merge richer info (favorite/score/English/original/alt titles)
+      // Prefer any real list status (1..5) over favorite-only (0)
       prev.favorite = prev.favorite || item.favorite;
+      if (prev.status === 0 && item.status >= 1 && item.status <= 5) {
+        prev.status = item.status;
+        prev.statusLabel = item.statusLabel;
+      }
+      if (!prev.titleEng && item.titleEng) prev.titleEng = item.titleEng;
       if (!prev.titleOrig && item.titleOrig) prev.titleOrig = item.titleOrig;
       if (!prev.titleRu && item.titleRu) { prev.titleRu = item.titleRu; prev.displayTitle = item.titleRu; }
+      if (!prev.slug && item.slug) prev.slug = item.slug;
+      if (!prev.libKind && item.libKind) prev.libKind = item.libKind;
+      if (item.altTitles?.length) {
+        const merged = new Set([...(prev.altTitles || []), ...item.altTitles]);
+        prev.altTitles = Array.from(merged).slice(0, 10);
+      }
       if (!prev.score5 && item.score5) { prev.score5 = item.score5; prev.score10 = item.score10; }
       if (!prev.year && item.year) prev.year = item.year;
       if (!prev.episodes && item.episodes) prev.episodes = item.episodes;
@@ -214,7 +260,9 @@ function mapGenericObject(entry, defaultStatus = 3, sourceHint = 'json') {
     const sc = normalizeScore(entry.score);
     return makeItem({
       titleRu: media.title?.russian || '',
-      titleOrig: media.title?.romaji || media.title?.english || media.title?.native || '',
+      titleEng: media.title?.english || '',
+      titleOrig: media.title?.romaji || media.title?.native || '',
+      altTitles: media.synonyms,
       year: media.seasonYear || media.startDate?.year,
       status: entry.status,
       favorite: Boolean(entry.favorite || entry.isFavorite),
@@ -230,22 +278,28 @@ function mapGenericObject(entry, defaultStatus = 3, sourceHint = 'json') {
   // Nested Shikimori GraphQL rate
   const nested = entry.anime && typeof entry.anime === 'object' ? entry.anime : entry.manga && typeof entry.manga === 'object' ? entry.manga : null;
   const ru = entry.target_title_ru ?? entry.title_ru ?? entry.rus_name ?? entry.ru_name ?? entry.russian ?? nested?.russian ?? '';
-  const orig = entry.target_title ?? entry.title_orig ?? entry.original_title ?? entry.eng_name ?? entry.en_name ?? entry.english ?? entry.anime_title ?? entry.anime_title_eng ?? nested?.name ?? nested?.english ?? '';
+  const eng = entry.title_eng ?? entry.eng_name ?? entry.en_name ?? entry.english ?? entry.anime_title_eng ?? nested?.english ?? '';
+  const orig = entry.target_title ?? entry.title_orig ?? entry.original_title ?? entry.romaji ?? entry.anime_title ?? nested?.name ?? '';
+  const altTitles = entry.alt_titles ?? entry.otherNames ?? entry.other_names ?? entry.synonyms ?? nested?.otherNames ?? [];
+  const slug = entry.slug_url ?? entry.slug ?? nested?.slug_url ?? '';
+  const rawKind = String(entry.lib_kind ?? entry.kind ?? entry.media_type ?? '').toLowerCase();
+  const libKind = rawKind.includes('manga') || rawKind.includes('ranobe') ? 'manga' : rawKind.includes('anime') ? 'anime' : '';
   const genericTitle = entry.title ?? entry.name ?? '';
 
   let titleRu = ru;
+  let titleEng = eng;
   let titleOrig = orig;
-  if (!titleRu && !titleOrig && genericTitle) {
+  if (!titleRu && !titleOrig && !titleEng && genericTitle) {
     if (/[а-яё]/i.test(String(genericTitle))) titleRu = genericTitle;
     else titleOrig = genericTitle;
   } else if (!titleRu && genericTitle && /[а-яё]/i.test(String(genericTitle))) {
     titleRu = genericTitle;
-  } else if (!titleOrig && genericTitle && String(genericTitle) !== String(titleRu)) {
+  } else if (!titleOrig && genericTitle && String(genericTitle) !== String(titleRu) && String(genericTitle) !== String(titleEng)) {
     titleOrig = genericTitle;
   }
 
   const rawStatus = entry.status ?? entry.my_status ?? entry.folder ?? entry.folder_name ?? entry.category ?? entry.list_status ?? entry.list;
-  const isLib = sourceHint === 'lib' || entry.site_id != null || entry.rus_name != null || entry.folder_name != null;
+  const isLib = sourceHint === 'lib' || entry.site_id != null || entry.rus_name != null || entry.folder_name != null || Boolean(slug);
   const isMal = entry.anime_title != null || entry.anime_id != null;
   const scheme = isMal ? 'mal' : isLib ? 'lib' : 'auto';
   const rawScore = entry.score ?? entry.rating ?? entry.user_score ?? entry.my_score ?? entry.vote;
@@ -254,8 +308,12 @@ function mapGenericObject(entry, defaultStatus = 3, sourceHint = 'json') {
 
   return makeItem({
     titleRu,
+    titleEng,
     titleOrig,
-    year: entry.year ?? entry.release_year ?? entry.seasonYear ?? entry.anime_start_date_string ?? nested?.airedOn?.year,
+    altTitles,
+    slug,
+    libKind,
+    year: entry.year ?? entry.release_year ?? entry.seasonYear ?? entry.anime_start_date_string ?? entry.releaseDateString ?? nested?.airedOn?.year,
     status: rawStatus,
     favorite,
     score10: sc.score10,
@@ -732,11 +790,38 @@ async function saveUnmatchedReport(win, lines) {
   return { canceled: false, filePath };
 }
 
+async function enrichLibMetadata(slug, libKind) {
+  const cleanSlug = String(slug || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!cleanSlug || !/^[a-z0-9_-]{2,180}$/i.test(cleanSlug)) return null;
+  const kind = libKind === 'anime' ? 'anime' : 'manga';
+  const siteId = kind === 'anime' ? '5' : '1';
+  const referer = kind === 'anime' ? 'https://anilib.me/' : 'https://mangalib.me/';
+  try {
+    const res = await fetchJson(
+      `https://api.cdnlibs.org/api/${kind}/${encodeURIComponent(cleanSlug)}?fields[]=otherNames&fields[]=eng_name`,
+      { headers: { Referer: referer, 'Site-Id': siteId } }
+    );
+    const d = res?.data;
+    if (!d) return null;
+    const alt = cleanAltTitles(d.otherNames, new Set([d.rus_name, d.eng_name, d.name].filter(Boolean).map((s) => String(s).toLowerCase())));
+    return {
+      titleRu: cleanTitle(d.rus_name),
+      titleEng: cleanTitle(d.eng_name),
+      titleOrig: cleanTitle(d.name),
+      altTitles: alt,
+      year: extractYear(d.releaseDateString || d.releaseDate),
+    };
+  } catch {
+    return null;
+  }
+}
+
 module.exports = {
   normalizeStatus,
   normalizeScore,
   parseImportContent,
   fetchProfileList,
+  enrichLibMetadata,
   pickAndReadImportFile,
   saveUnmatchedReport,
 };

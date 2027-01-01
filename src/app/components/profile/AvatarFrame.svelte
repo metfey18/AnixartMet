@@ -5,7 +5,7 @@
 
 {#if frameId && frameId !== "none"}
     <div class="avf-wrap avf-{frameId}" aria-hidden="true">
-        {#if frameId !== "cat_ears"}
+        {#if frameId !== "cat_ears" && frameId !== "shark_maid"}
             <div class="avf-ring"></div>
         {/if}
 
@@ -119,6 +119,176 @@
                         stroke-width="1.35"
                         stroke-linejoin="round"
                     />
+                </g>
+            </svg>
+        {:else if frameId === "shark_maid"}
+            <svg class="avf-shark-svg" viewBox="-26 -24 152 150" fill="none">
+                <defs>
+                    <linearGradient id="{uid}-frill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#ffffff" />
+                        <stop offset="72%" stop-color="#f2f3f8" />
+                        <stop offset="100%" stop-color="#d7dbe6" />
+                    </linearGradient>
+                    <linearGradient id="{uid}-metal" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#f2f3f7" />
+                        <stop offset="52%" stop-color="#cfd1dc" />
+                        <stop offset="100%" stop-color="#9ea2b2" />
+                    </linearGradient>
+                    <linearGradient id="{uid}-metal-dark" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#e3e5ec" />
+                        <stop offset="100%" stop-color="#9095a6" />
+                    </linearGradient>
+                    <linearGradient id="{uid}-tail" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#3c404d" />
+                        <stop offset="55%" stop-color="#22252e" />
+                        <stop offset="100%" stop-color="#14161c" />
+                    </linearGradient>
+                    <linearGradient id="{uid}-gleam" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+                        <stop offset="48%" stop-color="#ffffff" stop-opacity="0.88" />
+                        <stop offset="100%" stop-color="#ff6b93" stop-opacity="0" />
+                    </linearGradient>
+                    <mask id="{uid}-tail-mask" maskUnits="userSpaceOnUse" x="-26" y="-24" width="152" height="150">
+                        <rect x="-26" y="-24" width="152" height="150" fill="white" />
+                        <circle cx="50" cy="50" r="49.2" fill="black" />
+                    </mask>
+                    <clipPath id="{uid}-upper-clip">
+                        <path d="M 10 35 C 20 8 80 8 90 35 L 80 34 C 72 19 28 19 20 34 Z" />
+                    </clipPath>
+                </defs>
+
+                <!-- Animated glossy shark tail peeking out behind bottom-right edge -->
+                <g mask="url(#{uid}-tail-mask)">
+                    <g class="avf-shark-tail">
+                        <path
+                            d="M 80 76 C 95 82 108 77 115 64 C 115 73 113 81 109 86 C 114 90 118 95 121 102 C 110 99 101 94 94 88 C 88 90 82 89 76 85 Z"
+                            fill="url(#{uid}-tail)"
+                            stroke="#0c0d11"
+                            stroke-width="2.1"
+                            stroke-linejoin="round"
+                            stroke-linecap="round"
+                        />
+                        <!-- Sleek shark tail highlight + pink accent stripe -->
+                        <path d="M 86 79 C 97 83 107 79 113 69" stroke="rgba(255,255,255,0.3)" stroke-width="1.4" stroke-linecap="round" />
+                        <path d="M 100 80 L 104 88.5" stroke="#ff4d79" stroke-width="2.2" stroke-linecap="round" opacity="0.88" />
+                    </g>
+                </g>
+
+                <!-- Crisp white frilled maid headband (matches Discord reference) -->
+                <g class="avf-shark-headband">
+                    <!-- Outer scalloped ruffle silhouette (taller & fluffier) -->
+                    <path
+                        d="M 1.0 42.5 C -2.0 27.5 4.8 14.0 14.5 7.5 C 18.0 -1.0 27.0 -6.5 36.2 -5.5 C 42.0 -12.8 58.0 -12.8 63.8 -5.5 C 73.0 -6.5 82.0 -1.0 85.5 7.5 C 95.2 14.0 102.0 27.5 99.0 42.5 C 95.0 30.0 87.5 18.5 76.2 11.2 C 61.5 2.0 38.5 2.0 23.8 11.2 C 12.5 18.5 5.0 30.0 1.0 42.5 Z"
+                        fill="url(#{uid}-frill)"
+                        stroke="#111217"
+                        stroke-width="2.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                    />
+                    <!-- Pleat crease ink lines -->
+                    <path d="M 14.5 7.5 L 22.8 16.5" stroke="#111217" stroke-width="1.65" stroke-linecap="round" />
+                    <path d="M 36.2 -5.5 L 39.2 6.8" stroke="#111217" stroke-width="1.65" stroke-linecap="round" />
+                    <path d="M 63.8 -5.5 L 60.8 6.8" stroke="#111217" stroke-width="1.65" stroke-linecap="round" />
+                    <path d="M 85.5 7.5 L 77.2 16.5" stroke="#111217" stroke-width="1.65" stroke-linecap="round" />
+                    <path d="M 4.5 26.0 L 14.0 27.2" stroke="#111217" stroke-width="1.45" stroke-linecap="round" />
+                    <path d="M 95.5 26.0 L 86.0 27.2" stroke="#111217" stroke-width="1.45" stroke-linecap="round" />
+                    <!-- Inner curved white lace band hugging top of avatar -->
+                    <path
+                        d="M 4.0 44.0 C 7.0 19.5 26.5 4.8 50.0 4.8 C 73.5 4.8 93.0 19.5 96.0 44.0 C 90.0 25.0 72.5 13.0 50.0 13.0 C 27.5 13.0 10.0 25.0 4.0 44.0 Z"
+                        fill="#f7f8fc"
+                        stroke="#111217"
+                        stroke-width="1.9"
+                        stroke-linejoin="round"
+                    />
+                    <!-- Tiny crimson-pink maid ribbon bow tucked cleanly on upper-left ruffle -->
+                    <g transform="translate(11.5, 11.5) rotate(-36)">
+                        <path d="M 0 0 C -4.2 -4.2 -7.4 -1 -6.2 2.2 C -5 5 -1 2 0 0 Z" fill="#ff4d79" stroke="#111217" stroke-width="1.2" />
+                        <path d="M 0 0 C 4.2 -4.2 7.4 -1 6.2 2.2 C 5 5 1 2 0 0 Z" fill="#ff4d79" stroke="#111217" stroke-width="1.2" />
+                        <circle cx="0" cy="0.4" r="1.5" fill="#ffd1dd" stroke="#111217" stroke-width="0.9" />
+                    </g>
+                </g>
+
+                <!-- Upper metallic shark-tooth jaw crown (sleek curved canine hooks matching reference) -->
+                <g class="avf-shark-upper">
+                    <!-- Left sweeping shark hook crown -->
+                    <path
+                        d="M 10.5 34.5 Q 11.8 21.0 19.8 14.5 Q 24.5 10.6 31.8 9.0 Q 37.5 12.2 42.2 18.0 Q 34.8 19.2 31.5 29.8 Q 27.5 23.8 21.5 24.2 Q 16.5 29.0 14.2 36.2 Q 12.2 35.6 10.5 34.5 Z"
+                        fill="url(#{uid}-metal)"
+                        stroke="#111217"
+                        stroke-width="2.0"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                    />
+                    <path d="M 20.8 18.0 Q 25.0 14.2 32.0 12.8" stroke="rgba(255,255,255,0.65)" stroke-width="1.2" stroke-linecap="round" />
+                    <!-- Right sweeping shark hook crown (exact mirror) -->
+                    <g transform="translate(100, 0) scale(-1, 1)">
+                        <path
+                            d="M 10.5 34.5 Q 11.8 21.0 19.8 14.5 Q 24.5 10.6 31.8 9.0 Q 37.5 12.2 42.2 18.0 Q 34.8 19.2 31.5 29.8 Q 27.5 23.8 21.5 24.2 Q 16.5 29.0 14.2 36.2 Q 12.2 35.6 10.5 34.5 Z"
+                            fill="url(#{uid}-metal)"
+                            stroke="#111217"
+                            stroke-width="2.0"
+                            stroke-linejoin="round"
+                            stroke-linecap="round"
+                        />
+                        <path d="M 20.8 18.0 Q 25.0 14.2 32.0 12.8" stroke="rgba(255,255,255,0.65)" stroke-width="1.2" stroke-linecap="round" />
+                    </g>
+                    <!-- Central metallic diamond stud + fang crease -->
+                    <path
+                        d="M 38.2 12.5 L 50.0 5.5 L 61.8 12.5 L 50.0 20.6 Z"
+                        fill="url(#{uid}-metal-dark)"
+                        stroke="#111217"
+                        stroke-width="2.0"
+                        stroke-linejoin="round"
+                    />
+                    <path d="M 46.8 12.2 L 53.2 12.2 M 50.0 12.2 L 50.0 16.6" stroke="#111217" stroke-width="1.25" stroke-linecap="round" />
+                    <!-- Sweeping specular metallic gleam -->
+                    <g clip-path="url(#{uid}-upper-clip)" opacity="0.72">
+                        <rect class="avf-shark-gleam" x="-20" y="0" width="24" height="45" fill="url(#{uid}-gleam)" transform="skewX(-22)" />
+                    </g>
+                </g>
+
+                <!-- Lower metallic shark-tooth jaw crown (curved upward hooks + sharp center spike) -->
+                <g class="avf-shark-lower">
+                    <!-- Left curved lower shark fangs -->
+                    <path
+                        d="M 15.0 74.0 Q 20.5 85.0 34.8 92.5 Q 37.8 84.0 35.8 77.2 Q 30.8 83.2 26.8 81.2 Q 25.2 76.2 22.8 72.6 Q 20.2 77.4 17.5 76.8 Z"
+                        fill="url(#{uid}-metal)"
+                        stroke="#111217"
+                        stroke-width="2.0"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                    />
+                    <!-- Right curved lower shark fangs (exact mirror) -->
+                    <g transform="translate(100, 0) scale(-1, 1)">
+                        <path
+                            d="M 15.0 74.0 Q 20.5 85.0 34.8 92.5 Q 37.8 84.0 35.8 77.2 Q 30.8 83.2 26.8 81.2 Q 25.2 76.2 22.8 72.6 Q 20.2 77.4 17.5 76.8 Z"
+                            fill="url(#{uid}-metal)"
+                            stroke="#111217"
+                            stroke-width="2.0"
+                            stroke-linejoin="round"
+                            stroke-linecap="round"
+                        />
+                    </g>
+                    <!-- Central tall diamond spike tooth -->
+                    <path
+                        d="M 50.0 73.5 L 58.2 87.8 L 50.0 99.8 L 41.8 87.8 Z"
+                        fill="url(#{uid}-metal-dark)"
+                        stroke="#111217"
+                        stroke-width="2.0"
+                        stroke-linejoin="round"
+                    />
+                    <path d="M 50.0 77.2 L 50.0 94.5" stroke="#111217" stroke-width="1.25" stroke-linecap="round" opacity="0.72" />
+                </g>
+
+                <!-- Animated crisp pink & silver 4-point sparkles -->
+                <g class="avf-shark-spark1">
+                    <path d="M -5 22 Q -4.2 26.8 0.5 27.5 Q -4.2 28.2 -5 33 Q -5.8 28.2 -10.5 27.5 Q -5.8 26.8 -5 22 Z" fill="#ff4d79" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round" />
+                </g>
+                <g class="avf-shark-spark2">
+                    <path d="M 103 18 Q 103.6 21.8 107.4 22.4 Q 103.6 23.0 103 26.8 Q 102.4 23.0 98.6 22.4 Q 102.4 21.8 103 18 Z" fill="#ffffff" stroke="#ff4d79" stroke-width="0.8" stroke-linejoin="round" />
+                </g>
+                <g class="avf-shark-spark3">
+                    <path d="M 10 83 Q 10.5 85.8 13.4 86.2 Q 10.5 86.7 10 89.5 Q 9.5 86.7 6.6 86.2 Q 9.5 85.8 10 83 Z" fill="#ffffff" stroke="#8b92a6" stroke-width="0.7" stroke-linejoin="round" />
                 </g>
             </svg>
         {:else if frameId === "sakura"}
@@ -260,7 +430,8 @@
         box-shadow: 0 0 14px rgba(125, 211, 252, 0.72);
     }
 
-    .avf-wrap.avf-cat_ears {
+    .avf-wrap.avf-cat_ears,
+    .avf-wrap.avf-shark_maid {
         inset: 0;
     }
 
@@ -272,6 +443,93 @@
         height: 144%;
         overflow: visible;
         pointer-events: none;
+    }
+
+    .avf-shark-svg {
+        position: absolute;
+        left: -26%;
+        top: -24%;
+        width: 152%;
+        height: 150%;
+        overflow: visible;
+        pointer-events: none;
+    }
+
+    @keyframes avfSharkJawTop {
+        0%, 66%, 100% { transform: translateY(0px); }
+        73% { transform: translateY(-2.4px); }
+        80% { transform: translateY(2.6px); }
+        86% { transform: translateY(-0.8px); }
+        92% { transform: translateY(0px); }
+    }
+
+    @keyframes avfSharkJawBottom {
+        0%, 66%, 100% { transform: translateY(0px); }
+        73% { transform: translateY(2.2px); }
+        80% { transform: translateY(-2.6px); }
+        86% { transform: translateY(0.8px); }
+        92% { transform: translateY(0px); }
+    }
+
+    @keyframes avfHeadbandBob {
+        0%, 100% { transform: translateY(0px) rotate(0deg); }
+        50% { transform: translateY(-1.4px) rotate(-0.8deg); }
+    }
+
+    @keyframes avfTailWag {
+        0%, 100% { transform: rotate(-6deg); }
+        50% { transform: rotate(9deg); }
+    }
+
+    @keyframes avfToothGleam {
+        0%, 58% { transform: translateX(-25px) skewX(-22deg); }
+        82%, 100% { transform: translateX(135px) skewX(-22deg); }
+    }
+
+    @keyframes avfSparkPop {
+        0%, 100% { transform: scale(0.75); opacity: 0.45; }
+        50% { transform: scale(1.18); opacity: 1; }
+    }
+
+    .avf-shark-upper {
+        animation: avfSharkJawTop 4.4s ease-in-out infinite;
+    }
+
+    .avf-shark-lower {
+        animation: avfSharkJawBottom 4.4s ease-in-out infinite;
+    }
+
+    .avf-shark-headband {
+        transform-box: fill-box;
+        transform-origin: center bottom;
+        animation: avfHeadbandBob 3.8s ease-in-out infinite;
+    }
+
+    .avf-shark-tail {
+        transform-origin: 82px 80px;
+        animation: avfTailWag 2.8s ease-in-out infinite;
+    }
+
+    .avf-shark-gleam {
+        animation: avfToothGleam 4.4s ease-in-out infinite;
+    }
+
+    .avf-shark-spark1 {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: avfSparkPop 2.6s ease-in-out infinite;
+    }
+
+    .avf-shark-spark2 {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: avfSparkPop 3.1s ease-in-out 0.9s infinite;
+    }
+
+    .avf-shark-spark3 {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: avfSparkPop 2.9s ease-in-out 1.5s infinite;
     }
 
     @keyframes avfTwinkle {
