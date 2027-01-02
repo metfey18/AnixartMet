@@ -14,7 +14,9 @@
     import FriendsModal from "../components/profile/FriendsModal.svelte";
     import VotedReleasesModal from "../components/profile/VotedReleasesModal.svelte";
     import Bookmarks from "./Bookmarks.svelte";
+    import MobileProfile from "../mobile/MobileProfile.svelte";
 
+    const isMobile = typeof window !== "undefined" && Boolean(window.__ANIXARTMET_MOBILE__);
     let showFriendsModal, showBookmarksModal, showVotesReleasesModal = false;
     let modalSubTitle = null;
 
@@ -52,6 +54,23 @@
 {#key modalSubTitle}
 <MetaInfo subTitle={`${modalSubTitle ? `${modalSubTitle} | ` : ``}Профиль ${p.profileInfo.profile.login}`} />
 {/key}
+{#if isMobile}
+    <MobileProfile
+        profileInfo={p.profileInfo}
+        blogInfo={p.blogInfo}
+        friendsInfo={p.friendsInfo}
+        onOpenBookmarks={() => {
+            if (p.profileInfo.is_my_profile) updateViewportComponent(1, {typeBookmark: 0, sort: 1});
+            else showBookmarksModal = true;
+        }}
+        onOpenFriends={() => (showFriendsModal = true)}
+        onOpenVotes={() => (showVotesReleasesModal = true)}
+        on:updateProfile={async () => profile = await getProfile()}
+    />
+    <BaseModal modalComponent={FriendsModal} showed={showFriendsModal} modalArgs={p.profileInfo.profile} bind:modalTitle={modalSubTitle} on:closeModal={() => showFriendsModal = false} />
+    <BaseModal modalComponent={Bookmarks} showed={showBookmarksModal} modalArgs={{ id: p.profileInfo.profile.id, isModal: true, typeBookmark: 1, sort: 1 }} modalSize={{width: "80%", height: "90%"}} bind:modalTitle={modalSubTitle} on:closeModal={() => showBookmarksModal = false} />
+    <BaseModal modalComponent={VotedReleasesModal} showed={showVotesReleasesModal} modalArgs={{ id: p.profileInfo.profile.id }} bind:modalTitle={modalSubTitle} modalSize={{width: "80%", height: "70%"}} />
+{:else}
 <div class="profile-container">
     {#if p.blogInfo?.channel?.cover}
     <div class="profile-cover">
@@ -134,6 +153,7 @@
     <BaseModal modalComponent={Bookmarks} showed={showBookmarksModal} modalArgs={{ id: p.profileInfo.profile.id, isModal: true, typeBookmark: 1, sort: 1 }} modalSize={{width: "80%", height: "90%"}} bind:modalTitle={modalSubTitle} on:closeModal={() => showBookmarksModal = false} />
     <BaseModal modalComponent={VotedReleasesModal} showed={showVotesReleasesModal} modalArgs={{ id: p.profileInfo.profile.id }} bind:modalTitle={modalSubTitle} modalSize={{width: "80%", height: "70%"}} />
 </div>
+{/if}
 {/await}
 
 <style>
